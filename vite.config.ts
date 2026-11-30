@@ -1,8 +1,37 @@
 /// <reference types="vitest" />
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
-  plugins: [react()],
-  test: { include: ['src/**/*.test.ts', 'supabase/functions/_shared/**/*.test.ts'] },
+/**
+ * Dev/preview only: serve the same handlers Vercel runs from api/*.ts, so `npm run dev`
+ * works without the Vercel CLI. Server env (OAG_API_KEY) is read from .env.local and stays server-side.
+ */
+function localApi(): Plugin {
+  const routes: Record<string, string> = { '/api/flights': 'searchHandler', '/api/flight': 'detailHandler' };
+  type Srv = { middlewares: { use: (fn: (req: import('http').IncomingMessage, res: import('http').ServerResponse, next: () => void) => void) => unknown } };
+  // Must return void: a returned function would be treated by Vite as a post-middleware hook.
+  const mount = (server: Srv): void => {
+    server.middlewares.use(async (req, res, next) => {
+      const path = req.url?.split('?')[0] ?? '';
+      const name = routes[path];
+      if (!name) return next();
+      const handlers = await import('./server/handlers.ts');
+      const response: Response = await (handlers as Record<string, (r: Request) => Promise<Response>>)[name](
+        new Request(`http://localhost${req.url}`, { method: req.method, headers: req.headers as Record<string, string> }),
+      );
+      res.statusCode = response.status;
+      response.headers.forEach((v, k) => res.setHeader(k, v));
+      res.end(await response.text());
+    });
+  };
+  return { name: 'flyaway-local-api', configureServer: mount, configurePreviewServer: mount };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  for (const k of ['OAG_API_KEY', 'RATE_LIMIT_PER_MINUTE']) if (env[k] && !process.env[k]) process.env[k] = env[k];
+  return {
+    plugins: [react(), localApi()],
+    test: { include: ['src/**/*.test.ts', 'shared/**/*.test.ts', 'server/**/*.test.ts'] },
+  };
 });

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { Flight } from '../../supabase/functions/_shared/flight.ts';
+import type { Flight } from '../../shared/flight.ts';
 import { findAirline } from '../data/airlines';
 import { findAirport } from '../data/airports';
 import { dayOffset, duration, flightCode, localTime } from '../lib/format';

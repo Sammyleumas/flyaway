@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "supabase/functions/_shared/flight.ts", "supabase/functions/_shared/flight.test.ts"]
+  "include": ["src", "shared/flight.ts"]
 }

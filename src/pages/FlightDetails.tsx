@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { ApiError, Flight, FlightPoint } from '../../supabase/functions/_shared/flight.ts';
+import type { ApiError, Flight, FlightPoint } from '../../shared/flight.ts';
 import { AirlineBadge } from '../components/FlightCard';
 import { Panel, StatusBadge } from '../components/States';
 import { findAirline } from '../data/airlines';
 import { findAirport } from '../data/airports';
 import { FlyawayApiError, getFlight } from '../lib/api';
 import { duration, flightCode, localDate, localTime } from '../lib/format';
-import { useAuth } from '../hooks/useAuth';
-import { supabase } from '../lib/supabase';
+import { isSaved, saveFlight } from '../lib/storage';
 
 function Row({ k, v }: { k: string; v?: string }) {
   if (!v) return null;
@@ -39,13 +38,12 @@ function Side({ title, p }: { title: string; p: FlightPoint }) {
 
 export default function FlightDetails() {
   const { date = '', key = '' } = useParams();
-  const { session } = useAuth();
   const nav = useNavigate();
   const [flight, setFlight] = useState<Flight | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string>();
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | string>('idle');
+  const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
 
   const load = () => {
     setLoading(true); setError(null);
@@ -56,17 +54,17 @@ export default function FlightDetails() {
   };
   useEffect(load, [date, key]);
 
-  const save = async () => {
-    if (!supabase || !session || !flight?.carrierIata || !flight.flightNumber || !flight.departure.iata || !flight.arrival.iata) return;
-    setSaved('saving');
-    const { error } = await supabase.from('saved_flights').upsert({
-      user_id: session.user.id, departure_date: date, schedule_instance_key: key,
-      carrier_iata: flight.carrierIata, flight_number: flight.flightNumber,
-      origin_iata: flight.departure.iata, destination_iata: flight.arrival.iata,
-      scheduled_departure_local: flight.departure.times.scheduled ?? null, scheduled_arrival_local: flight.arrival.times.scheduled ?? null,
-      snapshot_captured_at: new Date().toISOString(),
-    }, { onConflict: 'user_id,departure_date,carrier_iata,flight_number' });
-    setSaved(error ? error.message : 'saved');
+  useEffect(() => { if (flight && isSaved(date, flight.carrierIata, flight.flightNumber)) setSaved('saved'); }, [flight, date]);
+  const canSave = !!(flight?.carrierIata && flight.flightNumber && flight.departure.iata && flight.arrival.iata);
+  const save = () => {
+    if (!flight || !canSave) return;
+    // Only identifiers + a scheduled-time snapshot are kept; live status is always re-fetched.
+    const ok = saveFlight({
+      departureDate: date, key, carrier: flight.carrierIata!, flightNumber: flight.flightNumber!,
+      from: flight.departure.iata!, to: flight.arrival.iata!,
+      scheduledDeparture: flight.departure.times.scheduled, scheduledArrival: flight.arrival.times.scheduled,
+    });
+    setSaved(ok ? 'saved' : 'error');
   };
 
   if (loading) return <div className="mx-auto max-w-5xl space-y-4 px-4 py-12 sm:px-6"><div className="skeleton h-24" /><div className="grid gap-4 md:grid-cols-2"><div className="skeleton h-72" /><div className="skeleton h-72" /></div></div>;
@@ -83,11 +81,10 @@ export default function FlightDetails() {
           <p className="text-sm text-haze-300">{airline?.name ?? flight.carrierIata}{airline?.alliance ? ` · ${airline.alliance}` : ''}</p>
         </div>
         <StatusBadge status={flight.status} />
-        {session ? (
-          <button onClick={save} disabled={saved === 'saving' || saved === 'saved'} className="btn-primary">{saved === 'saved' ? 'Saved ✓' : saved === 'saving' ? 'Saving…' : 'Save flight'}</button>
-        ) : <Link to="/login" className="btn-ghost">Sign in to save</Link>}
+        {canSave && <button onClick={save} disabled={saved === 'saved'} className="btn-primary">{saved === 'saved' ? 'Saved ✓' : 'Save flight'}</button>}
       </div>
-      {saved !== 'idle' && saved !== 'saving' && saved !== 'saved' && <p className="mt-2 text-sm text-rose-300">{saved}</p>}
+      {saved === 'error' && <p className="mt-2 text-sm text-rose-300">Could not save — browser storage is unavailable (private mode?).</p>}
+      {saved === 'saved' && <p className="mt-2 text-right text-xs text-haze-500">Saved on this device. <Link to="/saved" className="text-aero-300">View my trips →</Link></p>}
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <Side title="Departure" p={flight.departure} />
         <Side title="Arrival" p={flight.arrival} />

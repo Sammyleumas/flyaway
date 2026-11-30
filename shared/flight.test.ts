@@ -42,7 +42,11 @@ describe('buildSearchParams', () => {
 
 describe('cursor safety', () => {
   it('only follows OAG URLs', () => {
-    expect(isSafeOagCursor('https://api.oag.com/flight-instances/?After=abc&version=v2')).toBe(true);
+    // Shapes documented by OAG for Flight Info and Schedules paging.
+    expect(isSafeOagCursor('https://api.oag.com/flight-instances?DepartureDate=2022-05-28&Limit=1&version=1.0&After=202205280705-x')).toBe(true);
+    expect(isSafeOagCursor('https://api.oag.com/flights?departuredate=2023-03-09&limit=1&cursor=00010cd3')).toBe(true);
+    expect(isSafeOagCursor('https://api.oag.com/admin?x=1')).toBe(false);
+    expect(isSafeOagCursor('https://user:pw@api.oag.com/flights')).toBe(false);
     expect(isSafeOagCursor('https://evil.example/flight-instances/')).toBe(false);
     expect(isSafeOagCursor('http://api.oag.com/flight-instances/')).toBe(false);
   });
@@ -67,5 +71,14 @@ describe('normalize', () => {
     const page = normalizePage({ data: [synthetic, {}, null], paging: { next: 'https://evil.example' } });
     expect(page.count).toBe(1);
     expect(page.next).toBeUndefined();
+  });
+  it('reads the documented paging envelope', () => {
+    const page = normalizePage({ data: [synthetic], paging: { limit: 1, totalCount: 23, totalPages: 23,
+      previous: 'https://api.oag.com/flights?departuredate=2023-03-09&limit=1&cursor=0000082f',
+      next: 'https://api.oag.com/flights?departuredate=2023-03-09&limit=1&cursor=00010cd3' } });
+    expect(page.totalCount).toBe(23);
+    expect(page.totalPages).toBe(23);
+    expect(page.next).toContain('cursor=00010cd3');
+    expect(page.previous).toContain('cursor=0000082f');
   });
 });

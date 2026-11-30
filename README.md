@@ -1,41 +1,55 @@
 # FLYAWAY
 
-Global aviation intelligence and flight discovery: flight search, schedules, flight status, airports, airlines, saved flights and alerts.
+Global aviation intelligence and flight discovery: flight search, schedules, flight status, airports and airlines.
 
-**Stack:** React 18 · TypeScript · Vite · Tailwind CSS · Supabase (Postgres, Auth, Edge Functions) · Vercel
+**Stack:** React 18 · TypeScript · Vite · Tailwind CSS · Vercel (static hosting + Serverless Functions) · browser localStorage.
+No database and no managed backend platform.
 
 ## Architecture
 
 ```
-Browser (React) ──supabase.functions.invoke──▶ Edge Functions ──Subscription-Key──▶ OAG Flight Info API v2
-        │                                          │
-        └──── Supabase JS (RLS) ────▶ Postgres ◀───┘ (service role: usage logs, search history)
+Browser (React SPA) ──GET /api/flights, /api/flight──▶ Vercel Functions ──Subscription-Key──▶ OAG Flight Info API v2
+        │                                                 (validate · rate-limit · normalise · CDN cache 60s)
+        └── localStorage: saved flights, watched routes, recent searches (this device only)
 ```
 
-- The OAG key exists **only** as the Edge Function secret `OAG_SUBSCRIPTION_KEY`.
-- `supabase/functions/_shared/flight.ts` — validation, OAG query building, cursor safety and a defensive response normaliser shared by the server, the UI types and the tests.
-- `flight-search` — `GET /flight-instances/` with `DepartureAirport`, `ArrivalAirport`, `DepartureDateTime`, `CarrierCode`, `FlightNumber`, `CodeType=IATA`, `Content=Status`, `Limit`, `version=v2`. Pagination follows the `paging.next` URL returned by OAG (only `https://api.oag.com/flight-instances*` URLs are accepted).
-- `flight-details` — `GET /flight-instances/{DepartureDate}/{ScheduleInstanceKey}`.
-- Every OAG call is written to `api_usage_logs` (status, latency, error code).
-- Schedules/status, fares and live aircraft positions are separate services. Only OAG is connected; the UI states this and never estimates prices or positions.
+| Path | Role |
+|---|---|
+| `api/flights.ts` | `GET /api/flights?from=LOS&to=LHR&date=2026-11-30` (or `carrier`+`flightNumber`, or `cursor`) |
+| `api/flight.ts` | `GET /api/flight?date=…&key=<ScheduleInstanceKey>` → OAG `/flight-instances/{DepartureDate}/{ScheduleInstanceKey}` |
+| `server/` | OAG client (key from `OAG_API_KEY`), error mapping, rate limiter, handlers (unit-tested) |
+| `shared/flight.ts` | Validation, OAG query building, cursor allow-list, defensive response normaliser, shared types |
+| `src/` | UI. `src/lib/storage.ts` + `src/lib/history.ts` are the only persistence |
 
-## Setup
+### OAG integration
+- Query: `DepartureDateTime`, `DepartureAirport`, `ArrivalAirport`, `CarrierCode`, `FlightNumber`, `CodeType=IATA`, `Content=Status`, `Limit`, `version=v2`; header `Subscription-Key`.
+- **Pagination:** OAG returns `paging.next` / `paging.previous` as complete URLs (Flight Info uses `After=`, Schedules uses `cursor=`). They are passed back as an opaque `cursor` and followed verbatim. Only `https://api.oag.com/flight-instances` and `/flights` URLs are accepted, so the API route cannot be used as an open proxy or leak the key. `totalCount` / `totalPages` are surfaced when present.
+- **Errors:** 401/403 → `unauthorized`, 429 → `rate_limited` (forwarding `Retry-After`), 404 → `not_found`, network failure → `upstream_unavailable`, unexpected JSON → `invalid_response`. The UI shows these states and never substitutes data.
+- **Rate-limit protection:** per-IP sliding window (`RATE_LIMIT_PER_MINUTE`, default 30) plus 60s CDN caching of successful responses. The limiter runs per function instance; for a global limit, add a Vercel Firewall rate-limit rule.
+- **No permanent flight storage:** responses aren't stored server-side. Saved flights keep identifiers plus a scheduled-time snapshot, are re-fetched for status, and are pruned 7 days after departure.
+- **Usage logging:** one JSON line per OAG call (`evt: "oag_call"`) in Vercel runtime logs.
 
+## Requires additional services (deliberately not built)
+| Feature | Needs |
+|---|---|
+| Accounts, sign-in, cross-device sync | Identity provider + persistent storage |
+| Delay / gate-change notifications | Scheduled jobs + push/email delivery + storage |
+| Price comparison & price alerts | Fares provider (OAG has no fares) + scheduled jobs |
+| Admin usage analytics dashboard | Persistent log storage / log drain |
+| Live aircraft map | ADS-B / positional data provider |
+
+## Run locally
 ```bash
 npm install
-cp .env.example .env.local          # VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
-supabase link --project-ref <ref>
-supabase db push                    # schema + RLS
-psql "$DATABASE_URL" -f supabase/seed.sql   # airport/airline directory
-supabase secrets set OAG_SUBSCRIPTION_KEY=<key>
-supabase functions deploy flight-search flight-details
-npm run dev
+echo "OAG_API_KEY=your-key" > .env.local   # server-only; never prefix with VITE_
+npm run dev                                 # Vite also serves /api/* via the same handlers
 ```
+`vercel dev` works too.
 
-Make an admin: `update profiles set role='admin' where id='<user uuid>';`
-
-Deploy the frontend on Vercel (framework: Vite; `vercel.json` adds the SPA rewrite) with the two `VITE_` variables.
+## Deploy (Vercel)
+1. Import the repo (framework preset: Vite).
+2. Settings → Environment Variables: `OAG_API_KEY` (and optionally `RATE_LIMIT_PER_MINUTE`).
+3. Deploy. `vercel.json` routes non-`/api` paths to the SPA and sets security headers.
 
 ## Scripts
-
-`npm run dev` · `npm run build` · `npm test` · `npm run lint` · `npx vite-node scripts/gen-seed.ts` (regenerate seed.sql)
+`npm run dev` · `npm run build` · `npm test` · `npm run typecheck` · `npm run lint`

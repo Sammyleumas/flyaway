@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AirportInput } from './AirportInput';
-import { IATA_AIRPORT } from '../../supabase/functions/_shared/flight.ts';
+import { IATA_AIRPORT } from '../../shared/flight.ts';
 import { todayISO } from '../lib/format';
 import { pushRecent } from '../lib/history';
 

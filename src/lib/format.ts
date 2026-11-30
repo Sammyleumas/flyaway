@@ -1,4 +1,4 @@
-import type { Flight } from '../../supabase/functions/_shared/flight.ts';
+import type { Flight } from '../../shared/flight.ts';
 
 /** OAG times are local wall-clock values at each airport; render them as-is (no browser TZ shift). */
 export function localTime(v?: string): string | undefined {

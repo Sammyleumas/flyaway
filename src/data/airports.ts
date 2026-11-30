@@ -1,6 +1,6 @@
 // Curated airport reference directory (IATA, name, city, country, IANA time zone).
 // Static reference data used for autocomplete and time-zone labelling; mirrored into
-// the `airports` table by supabase/migrations. Not flight data.
+// Bundled with the app; no database. Not flight data.
 export interface Airport { iata: string; icao: string; name: string; city: string; country: string; tz: string; lat: number; lon: number }
 
 export const AIRPORTS: Airport[] = [

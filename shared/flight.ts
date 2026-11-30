@@ -1,6 +1,6 @@
 // FLYAWAY — shared flight types and OAG response normalisation.
-// Pure TypeScript (no Deno / browser APIs) so it can be imported by
-// Supabase Edge Functions, the React app (types only) and unit tests.
+// Pure TypeScript (no Node / browser APIs) so it can be imported by
+// Vercel Functions (api/), the React app (types only) and unit tests.
 //
 // OAG v2 renamed several properties relative to v1. Field paths below are
 // therefore resolved defensively from a list of candidates, and every value
@@ -47,9 +47,13 @@ export interface Flight {
 
 export interface FlightPage {
   flights: Flight[];
-  /** Opaque cursor: the OAG paging.next URL, passed back to our backend only. */
+  /** Opaque cursors: OAG paging.next / paging.previous URLs, passed back to our API only. */
   next?: string;
+  previous?: string;
   count: number;
+  /** paging.totalCount / totalPages when OAG supplies them. */
+  totalCount?: number;
+  totalPages?: number;
   source: 'oag';
   fetchedAt: string;
 }
@@ -124,11 +128,20 @@ export function buildSearchParams(input: SearchInput): URLSearchParams {
   return p;
 }
 
-/** Only allow following paging.next URLs that point back at the OAG flight-instances API. */
+/**
+ * Only follow paging URLs that point back at OAG's Flight Info (/flight-instances, `After=` cursor)
+ * or Schedules (/flights, `cursor=`) APIs. Prevents the API route being used as an open proxy
+ * (and from leaking the Subscription-Key to another host).
+ */
 export function isSafeOagCursor(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && u.hostname === 'api.oag.com' && u.pathname.startsWith('/flight-instances');
+    return (
+      u.protocol === 'https:' &&
+      u.hostname === 'api.oag.com' &&
+      !u.username && !u.password && (u.port === '' || u.port === '443') &&
+      /^\/(flight-instances|flights)\/?$/i.test(u.pathname)
+    );
   } catch {
     return false;
   }
@@ -254,5 +267,15 @@ export function normalizePage(body: Json, fetchedAt = new Date().toISOString()):
   if (!Array.isArray(data)) throw new Error('Response is missing a data[] array');
   const flights = data.map(normalizeFlight).filter((f): f is Flight => !!f);
   const next = str(body, 'paging.next');
-  return { flights, next: next && isSafeOagCursor(next) ? next : undefined, count: flights.length, source: 'oag', fetchedAt };
+  const previous = str(body, 'paging.previous');
+  return {
+    flights,
+    next: next && isSafeOagCursor(next) ? next : undefined,
+    previous: previous && isSafeOagCursor(previous) ? previous : undefined,
+    count: flights.length,
+    totalCount: num(body, 'paging.totalCount'),
+    totalPages: num(body, 'paging.totalPages'),
+    source: 'oag',
+    fetchedAt,
+  };
 }

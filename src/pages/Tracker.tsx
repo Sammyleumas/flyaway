@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { ApiError, Flight } from '../../supabase/functions/_shared/flight.ts';
+import type { ApiError, Flight } from '../../shared/flight.ts';
 import { FlightCard } from '../components/FlightCard';
 import { FlightSkeleton, PageHeader, Panel } from '../components/States';
 import { FlyawayApiError, searchFlights } from '../lib/api';

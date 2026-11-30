@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { Flight } from '../../supabase/functions/_shared/flight.ts';
+import type { Flight } from '../../shared/flight.ts';
 import { SearchForm, type SearchValues } from '../components/SearchForm';
 import { FlightCard } from '../components/FlightCard';
 import { FlightSkeleton, Panel } from '../components/States';
 import { FlyawayApiError, searchFlights } from '../lib/api';
-import type { ApiError } from '../../supabase/functions/_shared/flight.ts';
+import type { ApiError } from '../../shared/flight.ts';
 import { findAirport } from '../data/airports';
 import { longDate } from '../lib/format';
 

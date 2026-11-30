@@ -1,23 +1,30 @@
-import type { ApiError, Flight, FlightPage, SearchInput } from '../../supabase/functions/_shared/flight.ts';
-import { supabase } from './supabase';
+// Browser client for FLYAWAY's Vercel Functions. No API keys live here.
+import type { ApiError, Flight, FlightPage, SearchInput } from '../../shared/flight.ts';
 
 export class FlyawayApiError extends Error {
   constructor(public info: ApiError) { super(info.error); }
 }
 
-async function call<T>(fn: string, body: Record<string, unknown>): Promise<T> {
-  if (!supabase) throw new FlyawayApiError({ error: 'Supabase is not configured for this deployment (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).', code: 'not_configured' });
-  const { data, error } = await supabase.functions.invoke(fn, { body });
-  if (error) {
-    // FunctionsHttpError carries the Response in `context`.
-    const ctx = (error as { context?: Response }).context;
-    if (ctx && typeof ctx.json === 'function') {
-      try { throw new FlyawayApiError(await ctx.json()); } catch (e) { if (e instanceof FlyawayApiError) throw e; }
-    }
-    throw new FlyawayApiError({ error: error.message || 'Network error', code: 'upstream_unavailable' });
+async function get<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v));
+  let res: Response;
+  try {
+    res = await fetch(`${path}?${q}`, { headers: { Accept: 'application/json' } });
+  } catch {
+    throw new FlyawayApiError({ error: 'Network error — check your connection', code: 'upstream_unavailable' });
   }
-  return data as T;
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.includes('application/json')) {
+    // e.g. running `vite` without the API routes, or a platform error page.
+    throw new FlyawayApiError({ error: `FLYAWAY API is not available at ${path} (HTTP ${res.status}). Run with \`vercel dev\` or deploy to Vercel.`, code: 'upstream_unavailable', status: res.status });
+  }
+  const body = await res.json();
+  if (!res.ok) throw new FlyawayApiError(body as ApiError);
+  return body as T;
 }
 
-export const searchFlights = (input: SearchInput & { cursor?: string }) => call<FlightPage>("flight-search", { ...input });
-export const getFlight = (date: string, key: string) => call<{ flight: Flight; fetchedAt: string }>('flight-details', { date, key });
+export const searchFlights = (input: SearchInput & { cursor?: string }) =>
+  get<FlightPage>('/api/flights', input.cursor ? { cursor: input.cursor } : { ...input });
+export const getFlight = (date: string, key: string) =>
+  get<{ flight: Flight; fetchedAt: string }>('/api/flight', { date, key });

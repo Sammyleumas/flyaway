@@ -1,5 +1,5 @@
 // Curated airline reference directory (IATA, ICAO, name, country, alliance).
-// Mirrored into the `airlines` table. Not flight data.
+// Bundled with the app; no database. Not flight data.
 export interface Airline { iata: string; icao: string; name: string; country: string; alliance?: 'Star Alliance' | 'oneworld' | 'SkyTeam' }
 
 export const AIRLINES: Airline[] = [
