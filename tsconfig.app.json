@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "shared/flight.ts", "shared/status.ts", "shared/time.ts"]
+  "include": ["src", "shared/flight.ts", "shared/status.ts", "shared/time.ts", "shared/fares.ts"]
 }

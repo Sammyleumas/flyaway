@@ -32,7 +32,7 @@ function NetworkMap() {
 const SERVICES = [
   { title: 'Global schedules', body: 'Search scheduled flights between any two airports, worldwide, by date.', tag: 'OAG Flight Info', live: true },
   { title: 'Flight status', body: 'Estimated and actual gate times, terminals, gates and delay states as the airline reports them.', tag: 'OAG Status', live: true },
-  { title: 'Fare comparison', body: 'Price comparison arrives with a dedicated fares provider. We never estimate or invent prices.', tag: 'Fares provider', live: false },
+  { title: 'Fare comparison', body: 'Live fare quotes and booking links from Ignav. We never estimate or invent prices; you book directly with the provider.', tag: 'Ignav', live: true },
   { title: 'Live positions', body: 'Reported ADS-B positions from the tracking provider, labelled live only when recent. Schedules are never shown as tracks.', tag: 'OpenSky Network', live: true },
 ];
 

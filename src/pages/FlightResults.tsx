@@ -4,6 +4,7 @@ import { flightIdentity, type Flight } from '../../shared/flight.ts';
 import { SearchForm, type SearchValues } from '../components/SearchForm';
 import { FlightCard } from '../components/FlightCard';
 import { FlightSkeleton, Panel } from '../components/States';
+import { FareResults } from '../components/FareResults';
 import { FlyawayApiError, searchFlights } from '../lib/api';
 import type { ApiError } from '../../shared/flight.ts';
 import { findAirport } from '../data/airports';
@@ -147,7 +148,9 @@ function Leg({ title, from, to, date, enabled }: { title: string; from: string; 
 }
 
 export default function FlightResults() {
-  const [p] = useSearchParams();
+  const [p, setP] = useSearchParams();
+  const tab = p.get('view') === 'schedules' ? 'schedules' : 'prices';
+  const setTab = (t: 'prices' | 'schedules') => setP((q) => { const n = new URLSearchParams(q); n.set('view', t); return n; }, { replace: true });
   const v: SearchValues = {
     from: (p.get('from') ?? '').toUpperCase(), to: (p.get('to') ?? '').toUpperCase(), date: p.get('date') ?? '',
     trip: p.get('trip') === 'return' ? 'return' : 'oneway', ret: p.get('ret') ?? '', pax: Number(p.get('pax') ?? 1) || 1, cabin: p.get('cabin') ?? 'economy',
@@ -156,18 +159,39 @@ export default function FlightResults() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <SearchForm compact initial={v} key={p.toString()} />
-      <div className="mt-4 rounded-xl border border-white/[0.06] bg-night-900/50 px-4 py-3 text-xs text-haze-400">
-        <strong className="font-semibold text-haze-200">Schedules and flight information only.</strong> Ticket prices, seat availability and booking aren't available yet — they will arrive with fare and booking integrations in a later phase. Your passenger count ({v.pax}) and cabin ({v.cabin.replace('_', ' ')}) are kept for that. Results don't mean seats are available.
-      </div>
-      <div className="mt-10 space-y-16">
-        {!valid ? <Panel icon="info" title="Start a search">Choose departure and arrival airports and a date.</Panel> : (
-          <>
-            <Leg title="Outbound" from={v.from} to={v.to} date={v.date} enabled />
-            {v.trip === 'return' && v.ret && <Leg title="Return" from={v.to} to={v.from} date={v.ret} enabled />}
-          </>
-        )}
-      </div>
+      <SearchForm compact initial={v} key={[v.from, v.to, v.date, v.ret, v.trip, v.pax, v.cabin].join('|')} />
+      {!valid ? <div className="mt-10"><Panel icon="info" title="Start a search">Choose departure and arrival airports and a date.</Panel></div> : (
+        <>
+          <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="flex items-center gap-2.5 text-2xl font-extrabold text-white">
+                <svg viewBox="0 0 24 24" className="h-6 w-6 text-navy-900" fill="currentColor" aria-hidden><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" /></svg>
+                Search Results
+              </h1>
+              <p className="text-sm text-haze-400">Showing flights from {findAirport(v.from)?.city ?? v.from} to {findAirport(v.to)?.city ?? v.to}</p>
+            </div>
+            <div role="tablist" className="flex rounded-full border border-white/[0.12] bg-night-900 p-1 text-xs font-semibold">
+              {(['prices', 'schedules'] as const).map((t) => (
+                <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+                  className={`rounded-full px-4 py-1.5 transition ${tab === t ? 'bg-navy-900 text-snow' : 'text-haze-300 hover:text-white'}`}>
+                  {t === 'prices' ? 'Prices & booking' : 'Schedules & status'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-6">
+            {tab === 'prices' ? (
+              <FareResults origin={v.from} destination={v.to} date={v.date} ret={v.trip === 'return' ? v.ret || undefined : undefined} adults={v.pax} cabin={v.cabin} />
+            ) : (
+              <div className="space-y-16">
+                <p className="rounded-xl border border-white/[0.08] bg-night-900 px-4 py-3 text-xs text-haze-400">Scheduled flights and operational status from OAG. Schedules don't indicate seat availability; see Prices &amp; booking for fares.</p>
+                <Leg title="Outbound" from={v.from} to={v.to} date={v.date} enabled />
+                {v.trip === 'return' && v.ret && <Leg title="Return" from={v.to} to={v.from} date={v.ret} enabled />}
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -89,3 +89,12 @@ With `OAG_API_KEY` set, run `npm run dev` and open
   - Airline and route airports are shown only when linked from a flight-number search or an OAG schedule, never guessed from a callsign.
   - A dashed great-circle line is a *simplified* route. The solid line is the provider's track history.
 - **Demo mode:** `TRACKING_PROVIDER=demo` serves synthetic `DEMO###` aircraft with a persistent DEMO banner. It's off by default.
+
+## Fares & booking links (Ignav)
+- `GET /api/fares/search?origin=LOS&destination=LHR&date=YYYY-MM-DD[&return=][&adults=1][&cabin=economy][&maxStops=0|1|2]` → Ignav `POST /api/fares/one-way` or `/round-trip`
+- `GET /api/fares/booking-links?id=<ignav_id>` → Ignav `POST /api/fares/booking-links` (sends only `ignav_id`)
+- **Auth:** `IGNAV_API_KEY`, sent as `X-Api-Key`, server-side only. Outbound requests go only to `https://ignav.com/api`.
+- **Billing:** each Ignav request is billed after the free tier, so identical searches are cached for `FARES_CACHE_SECONDS` (default 120) and limited per client to `FARES_RATE_LIMIT_PER_MINUTE` (default 10).
+- **Errors:** Ignav 400/401/402/403/404/424/429 are mapped to fixed messages, and provider bodies are never forwarded.
+- **Prices:** shown only as returned. An itinerary without a price says "Price unavailable", and the booking site confirms the final price. Booking links must be `https`.
+- **Schema:** taken from Ignav's published skill docs, because ignav.com wasn't reachable during development. Price and time parsing is defensive; verify it against the first live response.

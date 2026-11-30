@@ -53,7 +53,7 @@ export function Layout() {
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-10 text-sm text-haze-400 sm:px-6 md:flex-row md:items-center md:justify-between">
           <Logo />
           <p className="max-w-xl text-xs leading-relaxed text-haze-500">
-            Schedules and flight status from OAG. Aircraft positions from the configured tracking provider (OpenSky Network by default). FLYAWAY does not sell tickets; fares are not yet available.
+            Schedules and status from OAG · fares and booking links from Ignav · aircraft positions from OpenSky Network. FLYAWAY does not sell tickets; you book directly with the provider.
           </p>
           <p className="text-xs">© {new Date().getFullYear()} FLYAWAY</p>
         </div>
