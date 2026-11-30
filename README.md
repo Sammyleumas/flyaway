@@ -16,6 +16,7 @@ Browser (React SPA) ──GET /api/flights/search, /api/flight──▶ Vercel F
 | Path | Role |
 |---|---|
 | `api/flights/search.ts` | `GET /api/flights/search?origin=LOS&destination=LHR&date=2026-11-30` (or `carrier`+`flightNumber`, or `cursor`). `api/flights.ts` is a legacy alias. |
+| `api/flights/details.ts`, `api/flights/status.ts` | Single-flight lookup via OAG `/flight-instances/{DepartureDate}/{ScheduleInstanceKey}`; `status` uses a short cache (`OAG_STATUS_CACHE_SECONDS`) for manual refresh. `api/flight.ts` is a legacy alias. |
 | `api/flight.ts` | `GET /api/flight?date=…&key=<ScheduleInstanceKey>` → OAG `/flight-instances/{DepartureDate}/{ScheduleInstanceKey}` |
 | `server/` | OAG client (key from `OAG_API_KEY`), safe error mapping, rate limiter, short cache + request merging, handlers (unit-tested) |
 | `shared/flight.ts` | Validation, OAG query building, cursor allow-list, defensive response normaliser, shared types |
@@ -61,3 +62,8 @@ With `OAG_API_KEY` set, run `npm run dev` and open
 - 200 with `flights[]`: integration verified. Check a few fields against the record; the normaliser handles v1/v2 field-name variants defensively.
 - `unauthorized`: key invalid, or the subscription lacks Flight Info airport search.
 - `invalid_response`: OAG's response shape differs from what's expected. Share one response (with the key removed) so the normaliser can be updated.
+
+## Flight details and monitoring (Phase 4)
+- `/flight/:date/:key` shows the identity header, status, journey timeline, departure and arrival airport sections (scheduled, estimated and actual times in separate rows) and flight metadata. Fields the provider doesn't supply say "Not available from the current data provider."
+- **Manual refresh only.** No automatic polling. A client cooldown (`VITE_STATUS_REFRESH_COOLDOWN_SECONDS`, default 30s, 60s after a rate limit), one request at a time, and the last good data is kept if a refresh fails.
+- Preview screenshots in `docs/preview/` use a **synthetic fixture** (fictional carrier ZZ) and are labelled DEMO. They are not real flights.

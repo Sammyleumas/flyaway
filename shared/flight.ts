@@ -22,7 +22,10 @@ export interface FlightPoint {
   icao?: string;
   terminal?: string;
   gate?: string;
+  /** Airport-local wall-clock times exactly as supplied by the provider (no conversion applied). */
   times: FlightTimeSet;
+  /** UTC times when the provider supplies them ("YYYY-MM-DDTHH:mm", implicitly Z). */
+  timesUtc: FlightTimeSet;
 }
 
 export interface Flight {
@@ -41,6 +44,14 @@ export interface Flight {
   stops?: number;
   aircraftIata?: string;
   aircraftIcao?: string;
+  /** Operating carrier when the provider identifies it and it differs from the marketing carrier. */
+  operatingCarrierIata?: string;
+  operatingFlightNumber?: string;
+  /** Great-circle distance in km, only when supplied. */
+  distanceKm?: number;
+  /** Intermediate stop airports (IATA) for multi-leg flights, only when supplied. */
+  intermediateAirports?: string[];
+  /** Raw provider status text — mapped to a category by shared/status.ts. */
   status?: string;
   serviceType?: string;
   codeshares?: string[];
@@ -195,9 +206,26 @@ function dt(obj: Json, base: string): string | undefined {
   return combined ?? undefined;
 }
 
+/** UTC counterpart of dt(): "YYYY-MM-DD" + "HH:mm" from *.utc fields. */
+function dtUtc(obj: Json, base: string): string | undefined {
+  const combined = str(obj, `${base}.utc`, `${base}.dateTimeUtc`, `${base}.utcDateTime`);
+  if (combined && combined.includes('T')) return combined.replace(/Z$/, '').slice(0, 16);
+  const date = str(obj, `${base}.date.utc`, `${base}.dateUtc`);
+  const time = str(obj, `${base}.time.utc`, `${base}.timeUtc`);
+  return date && time ? `${date}T${time}` : undefined;
+}
+
 function point(rec: Json, side: 'departure' | 'arrival', status: Json): FlightPoint {
   const gateKey = side === 'departure' ? 'outGate' : 'inGate';
+  const ground = side === 'departure' ? 'offGround' : 'onGround';
   return {
+    timesUtc: {
+      scheduled: dtUtc(rec, side) ?? dtUtc(status, `${side}.scheduledTime`),
+      estimated: dtUtc(status, `${side}.estimatedTime.${ground}`) ?? dtUtc(status, `${side}.estimatedTime`),
+      estimatedGate: dtUtc(status, `${side}.estimatedTime.${gateKey}`),
+      actual: dtUtc(status, `${side}.actualTime.${ground}`) ?? dtUtc(status, `${side}.actualTime`),
+      actualGate: dtUtc(status, `${side}.actualTime.${gateKey}`),
+    },
     iata: str(rec, `${side}.airport.iata`, `${side}.airport.iataCode`, `${side}.airportCode`),
     icao: str(rec, `${side}.airport.icao`, `${side}.airport.icaoCode`),
     terminal: str(status, `${side}.terminal`) ?? str(rec, `${side}.terminal`),
@@ -214,6 +242,25 @@ function point(rec: Json, side: 'departure' | 'arrival', status: Json): FlightPo
       actualGate: dt(status, `${side}.actualTime.${gateKey}`),
     },
   };
+}
+
+function list(obj: Json, ...paths: string[]): string[] | undefined {
+  for (const p of paths) {
+    const v = get(obj, p);
+    if (Array.isArray(v)) {
+      const out = v.map((x) => (typeof x === 'string' ? x : str(x, 'iata'))).filter((x): x is string => !!x && IATA_AIRPORT.test(x));
+      if (out.length) return out;
+    }
+  }
+  return undefined;
+}
+
+/** Operating carrier — only reported when supplied and different from the marketing flight. */
+function operating(rec: Json, carrier?: string, fn?: string) {
+  const oc = str(rec, 'operating.carrier.iata', 'codeshare.operatingCarrier.iata', 'operatingCarrier.iata', 'codeshare.jointOperationAirlineDesignators.0');
+  const of = str(rec, 'operating.flightNumber', 'codeshare.operatingCarrier.flightNumber', 'operatingCarrier.flightNumber');
+  if (!oc || (oc === carrier && (!of || of === fn))) return {};
+  return { operatingCarrierIata: oc, operatingFlightNumber: of };
 }
 
 /** Latest status block: OAG returns statusDetails as an array; prefer the last (most recent) entry. */
@@ -261,6 +308,9 @@ export function normalizeFlight(rec: Json): Flight | null {
     stops: num(rec, 'segmentInfo.numberOfStops', 'numberOfStops', 'stops'),
     aircraftIata: str(rec, 'aircraftType.iata', 'equipment.iata'),
     aircraftIcao: str(rec, 'aircraftType.icao', 'equipment.icao'),
+    ...operating(rec, carrierIata, flightNumber),
+    distanceKm: num(rec, 'distance.accumulatedGreatCircleKilometers', 'distance.km', 'distanceKm'),
+    intermediateAirports: list(rec, 'segmentInfo.intermediateAirports.iata', 'segmentInfo.intermediateAirports'),
     status: str(status, 'state', 'status') ?? str(rec, 'flightStatus', 'status'),
     serviceType: str(rec, 'serviceType.iata', 'serviceType'),
     codeshares: codeshares && codeshares.length ? codeshares : undefined,

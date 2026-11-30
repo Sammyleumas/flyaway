@@ -21,8 +21,14 @@ export function cacheGet<T>(key: string, now = Date.now()): T | undefined {
   return e.value as T;
 }
 
-export function cacheSet<T>(key: string, value: T, now = Date.now()) {
-  const ttl = cacheTtlMs();
+/** Status refreshes use their own, shorter TTL (OAG_STATUS_CACHE_SECONDS, default 15, max 60). */
+export function statusCacheTtlMs(): number {
+  const raw = Number(process.env.OAG_STATUS_CACHE_SECONDS ?? 15);
+  return Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 60) * 1000 : 15_000;
+}
+
+export function cacheSet<T>(key: string, value: T, now = Date.now(), ttlMs = cacheTtlMs()) {
+  const ttl = ttlMs;
   if (ttl <= 0) return;
   if (store.size >= MAX_ENTRIES) store.delete(store.keys().next().value as string);
   store.set(key, { value, expires: now + ttl });

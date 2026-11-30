@@ -1,5 +1,6 @@
 // Browser client for FLYAWAY's Vercel Functions. No API keys live here.
 import type { ApiError, Flight, FlightPage, SearchInput } from '../../shared/flight.ts';
+import type { FlightStatus } from '../../shared/status.ts';
 
 export class FlyawayApiError extends Error {
   constructor(public info: ApiError) { super(info.error); }
@@ -29,5 +30,11 @@ export const searchFlights = (input: SearchInput & { cursor?: string }) =>
   get<FlightPage>('/api/flights/search', input.cursor
     ? { cursor: input.cursor }
     : { origin: input.from, destination: input.to, date: input.date, carrier: input.carrier, flightNumber: input.flightNumber, limit: input.limit });
+export interface FlightDetailPayload { flight: Flight; status: FlightStatus; source: 'oag'; fetchedAt: string }
+
+/** Full flight record (normal cache). */
 export const getFlight = (date: string, key: string) =>
-  get<{ flight: Flight; fetchedAt: string }>('/api/flight', { date, key });
+  get<FlightDetailPayload>('/api/flights/details', { date, key });
+/** Manual status refresh (short server cache). Same payload shape as getFlight. */
+export const refreshFlightStatus = (date: string, key: string) =>
+  get<FlightDetailPayload>('/api/flights/status', { date, key });

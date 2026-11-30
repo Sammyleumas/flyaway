@@ -242,3 +242,85 @@ describe('single-flight lookup', () => {
     expect((await detailHandler(new Request('https://x/api/flight?date=2026-11-30&key=../../x'))).status).toBe(400);
   });
 });
+
+// ---------------- Phase 4: details + status ----------------
+import { statusHandler } from './handlers.ts';
+import { MOCK_DETAIL } from '../test/fixtures/oag-mock.ts';
+const dreq = (route: string, q: string) => new Request(`https://flyaway.test/api/flights/${route}?${q}`);
+const VALID = 'date=2026-11-30&key=MOCK-ZZ9001-20261130';
+
+describe('Phase 4: flight details', () => {
+  it('opens a valid flight with mapped status and full times (scheduled/estimated, local+UTC)', async () => {
+    const f = mockFetch(MOCK_DETAIL());
+    const r = await detailHandler(dreq('details', VALID), f);
+    expect(r.status).toBe(200);
+    expect(call(f)[0]).toBe('https://api.oag.com/flight-instances/2026-11-30/MOCK-ZZ9001-20261130?Content=Status&CodeType=IATA&version=v2');
+    const b = await r.json();
+    expect(b.status).toEqual({ status: 'SCHEDULED', label: 'Scheduled', source: 'provider', provider: 'OAG', raw: 'Scheduled', updatedAt: '2026-11-30T18:02:00Z' });
+    expect(b.flight.departure).toMatchObject({ iata: 'LOS', terminal: 'I', gate: 'E12',
+      times: { scheduled: '2026-11-30T22:35', estimatedGate: '2026-11-30T22:55' }, timesUtc: { scheduled: '2026-11-30T21:35', estimatedGate: '2026-11-30T21:55' } });
+    expect(b.flight.arrival.times.scheduled).toBe('2026-12-01T05:10'); // overnight arrival preserved
+    expect(b.flight.distanceKm).toBe(5007);
+  });
+  it.each([['Delayed', 'DELAYED'], ['Cancelled', 'CANCELLED'], ['Diverted', 'DIVERTED'], ['InAir', 'IN_FLIGHT']])('maps provider status %s', async (state, code) => {
+    const b = await (await detailHandler(dreq('details', VALID), mockFetch(MOCK_DETAIL({ state })))).json();
+    expect(b.status.status).toBe(code);
+  });
+  it('missing status → UNKNOWN / source none (not inferred from the clock)', async () => {
+    const b = await (await detailHandler(dreq('details', VALID), mockFetch(MOCK_DETAIL({ withStatus: false })))).json();
+    expect(b.status).toMatchObject({ status: 'UNKNOWN', source: 'none', raw: null });
+    expect(b.flight.departure.gate).toBeUndefined();
+    expect(b.flight.departure.times.estimatedGate).toBeUndefined();
+  });
+  it('nonexistent flight → 404 with friendly copy', async () => {
+    const r = await detailHandler(dreq('details', VALID), mockFetch({ message: 'not found' }, 404));
+    expect(r.status).toBe(404);
+    expect(await r.json()).toMatchObject({ code: 'not_found', error: 'This flight could not be found.' });
+  });
+  it('empty data[] → invalid_response, not a blank flight', async () => {
+    const r = await detailHandler(dreq('details', VALID), mockFetch({ data: [] }));
+    expect((await r.json()).code).toBe('invalid_response');
+  });
+  it.each([
+    ['missing key', 'date=2026-11-30', /key is required/],
+    ['invalid key', 'date=2026-11-30&key=a/b', /Invalid schedule instance key/],
+    ['missing date', 'key=abc', /date is required/],
+    ['invalid date', 'date=2026-13-01&key=abc', /Invalid departure date/],
+  ])('%s → 400 without upstream call', async (_n, q, msg) => {
+    const f = mockFetch({});
+    const r = await detailHandler(dreq('details', q), f);
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatch(msg);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('expired credentials → auth failure, rate limit → 429, timeout → 504', async () => {
+    expect((await (await detailHandler(dreq('details', VALID), mockFetch({}, 403))).json()).code).toBe('unauthorized');
+    _resetCache();
+    expect((await detailHandler(dreq('details', VALID), mockFetch({}, 429, { 'Retry-After': '20' }))).headers.get('Retry-After')).toBe('20');
+    _resetCache(); process.env.OAG_TIMEOUT_MS = '30';
+    const hang = vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_, rej) => init.signal!.addEventListener('abort', () => rej(init.signal!.reason)))) as unknown as typeof fetch;
+    expect((await detailHandler(dreq('details', VALID), hang)).status).toBe(504);
+  });
+});
+
+describe('Phase 4: status refresh endpoint', () => {
+  it('uses its own short cache, separate from details', async () => {
+    process.env.OAG_STATUS_CACHE_SECONDS = '15';
+    const f = mockFetch(MOCK_DETAIL());
+    await detailHandler(dreq('details', VALID), f);
+    const s1 = await statusHandler(dreq('status', VALID), f);
+    const s2 = await statusHandler(dreq('status', VALID), f);
+    expect(f).toHaveBeenCalledTimes(2); // details + first status; second status is a cache hit
+    expect(s1.headers.get('X-Flyaway-Cache')).toBe('MISS');
+    expect(s2.headers.get('X-Flyaway-Cache')).toBe('HIT');
+    expect(s1.headers.get('Cache-Control')).toContain('s-maxage=15');
+    delete process.env.OAG_STATUS_CACHE_SECONDS;
+  });
+  it('reflects a changed provider status on refresh after the cache expires', async () => {
+    process.env.OAG_STATUS_CACHE_SECONDS = '0';
+    const a = await (await statusHandler(dreq('status', VALID), mockFetch(MOCK_DETAIL({ state: 'Scheduled' })))).json();
+    const b = await (await statusHandler(dreq('status', VALID), mockFetch(MOCK_DETAIL({ state: 'Delayed' })))).json();
+    expect([a.status.status, b.status.status]).toEqual(['SCHEDULED', 'DELAYED']);
+    delete process.env.OAG_STATUS_CACHE_SECONDS;
+  });
+});
