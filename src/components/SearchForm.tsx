@@ -77,12 +77,12 @@ export function SearchForm({ initial, compact = false }: { initial?: Partial<Sea
         <AirportInput label="To" value={v.to} onChange={(x) => set('to', x)} icon="arr" />
         <div>
           <label htmlFor="date" className="label">Depart</label>
-          <input id="date" type="date" className="field [color-scheme:dark]" value={v.date} min={todayISO()} onChange={(e) => set('date', e.target.value)} />
+          <input id="date" type="date" className="field" value={v.date} min={todayISO()} onChange={(e) => set('date', e.target.value)} />
         </div>
         {v.trip === 'return' && (
           <div>
             <label htmlFor="ret" className="label">Return</label>
-            <input id="ret" type="date" className="field [color-scheme:dark]" value={v.ret} min={v.date} onChange={(e) => set('ret', e.target.value)} />
+            <input id="ret" type="date" className="field" value={v.ret} min={v.date} onChange={(e) => set('ret', e.target.value)} />
           </div>
         )}
         <button type="submit" className="btn-primary h-[46px]">
@@ -90,7 +90,7 @@ export function SearchForm({ initial, compact = false }: { initial?: Partial<Sea
           Search
         </button>
       </div>
-      {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm text-rose-600">{error}</p>}
     </form>
   );
 }

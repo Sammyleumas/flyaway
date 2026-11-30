@@ -1,14 +1,22 @@
 /** @type {import('tailwindcss').Config} */
+// Palette is driven by CSS variables (src/index.css): light by default, `.theme-dark` for navy surfaces
+// (header, hero, footer). Legacy token names (night/haze/white) keep working in both schemes.
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: { sans: ['Manrope', 'Inter', 'system-ui', 'sans-serif'], mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'] },
       colors: {
-        night: { 950: '#050B18', 900: '#0A1428', 800: '#0F1D38', 700: '#16284B', 600: '#1F3560' },
-        aero: { 300: '#8DB8FF', 400: '#5C98FF', 500: '#2F7BFF', 600: '#1B63E6' },
-        cyan: { 300: '#7FE7F2', 400: '#3DD6E6' },
-        haze: { 100: '#EEF2F8', 200: '#D7DEEA', 300: '#AEB9CC', 400: '#8592AA', 500: '#5E6A82' },
+        white: v('fg'),            // primary foreground (navy on light, white on dark)
+        snow: '#ffffff',           // literal white (text on blue buttons)
+        night: { 950: v('bg'), 900: v('card'), 800: v('field'), 700: v('raised'), 600: v('raised2') },
+        haze: { 100: v('fg-1'), 200: v('fg-2'), 300: v('fg-3'), 400: v('fg-4'), 500: v('fg-5') },
+        aero: { 300: v('link'), 400: '#4C8DFF', 500: '#1F6FEB', 600: '#1659C7' },
+        cyan: { 300: v('accent'), 400: v('accent-strong') },
+        navy: { 950: '#050E22', 900: '#0A1A3A', 800: '#10244D', 700: '#17306A' },
+        ink: { 900: '#0B1B3A', 700: '#2B3A55', 600: '#475569', 500: '#64748B', 400: '#94A3B8' },
+        line: '#E3E9F2',
       },
       keyframes: {
         rise: { '0%': { opacity: 0, transform: 'translateY(6px)' }, '100%': { opacity: 1, transform: 'none' } },

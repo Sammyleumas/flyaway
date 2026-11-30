@@ -67,3 +67,25 @@ With `OAG_API_KEY` set, run `npm run dev` and open
 - `/flight/:date/:key` shows the identity header, status, journey timeline, departure and arrival airport sections (scheduled, estimated and actual times in separate rows) and flight metadata. Fields the provider doesn't supply say "Not available from the current data provider."
 - **Manual refresh only.** No automatic polling. A client cooldown (`VITE_STATUS_REFRESH_COOLDOWN_SECONDS`, default 30s, 60s after a rate limit), one request at a time, and the last good data is kept if a refresh fails.
 - Preview screenshots in `docs/preview/` use a **synthetic fixture** (fictional carrier ZZ) and are labelled DEMO. They are not real flights.
+
+## Live aircraft tracking (Phase 5)
+`/live` is a MapLibre GL map (BSD-3) with an offline Natural Earth basemap. Set `VITE_MAP_STYLE_URL` for a detailed basemap.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/tracking/aircraft?lamin&lomin&lamax&lomax` | Positions in the viewport. The box is snapped to a 2° grid so nearby viewports share cache entries. |
+| `GET /api/tracking/aircraft/:icao24` | One aircraft by ICAO24 address |
+| `GET /api/tracking/flight?flight=BA75` | Flight number → ICAO callsign (BA→BAW, from the airline directory) → aircraft broadcasting it. Several matches are returned as a list. |
+| `GET /api/tracking/track?icao24=` | Provider track history (OpenSky `/tracks/all`, documented as experimental) |
+
+- **Provider:** OpenSky Network REST API (`/api/states/all`) through the `TrackingProvider` interface (`server/tracking/types.ts`). Add a provider by implementing it; the frontend doesn't change.
+- **Auth:** OAuth2 client credentials (`OPENSKY_CLIENT_ID` / `OPENSKY_CLIENT_SECRET`), with the token cached in memory. Anonymous access if unset.
+- **Limits:** per OpenSky's docs, credits are charged per request and scale with area (a global query costs 4). Default accounts get 4,000 credits/day; anonymous access gets fewer. Exhaustion returns 429 with `X-Rate-Limit-Retry-After-Seconds`, which FLYAWAY forwards and uses for back-off. Use is non-commercial unless licensed by OpenSky.
+- **Accuracy rules:**
+  - Positions come only from the provider, and invalid or missing coordinates are dropped.
+  - Missing values stay null ("Not available"); a reported zero stays zero.
+  - Markers rotate only by reported track. Aircraft without one show as a dot.
+  - "Live position" means a provider position ≤ 60 s old. Older positions say "Last reported position", and anything over 15 min is marked stale.
+  - Airline and route airports are shown only when linked from a flight-number search or an OAG schedule, never guessed from a callsign.
+  - A dashed great-circle line is a *simplified* route. The solid line is the provider's track history.
+- **Demo mode:** `TRACKING_PROVIDER=demo` serves synthetic `DEMO###` aircraft with a persistent DEMO banner. It's off by default.

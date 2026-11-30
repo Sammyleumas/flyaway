@@ -9,6 +9,9 @@ import Tracker from './pages/Tracker';
 import { AirportDetail, AirportList } from './pages/Airports';
 import Airlines from './pages/Airlines';
 import MyTrips from './pages/MyTrips';
+import { lazy, Suspense } from 'react';
+// Map bundle (MapLibre) is loaded only on the tracking page.
+const LiveTracking = lazy(() => import('./pages/LiveTracking'));
 
 export default function App() {
   return (
@@ -20,6 +23,7 @@ export default function App() {
             <Route path="flights/results" element={<FlightResults />} />
             <Route path="flight/:date/:key" element={<FlightDetails />} />
             <Route path="track" element={<Tracker />} />
+            <Route path="live" element={<Suspense fallback={<div className="p-10 text-sm text-haze-400">Loading map…</div>}><LiveTracking /></Suspense>} />
             <Route path="airports" element={<AirportList />} />
             <Route path="airports/:iata" element={<AirportDetail />} />
             <Route path="airlines" element={<Airlines />} />

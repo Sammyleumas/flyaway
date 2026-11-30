@@ -123,6 +123,10 @@ export default function FlightDetails() {
               {fetchedAt && s.lastSuccessAt && Math.abs(Date.parse(fetchedAt) - Date.parse(s.lastSuccessAt)) > 5000 && <span className="text-haze-500"> · served from a {Math.round((Date.parse(s.lastSuccessAt) - Date.parse(fetchedAt)) / 1000)}s-old cache</span>}</p>
           </div>
           <div className="flex items-center gap-2">
+            {flight.carrierIata && flight.flightNumber && (
+              <Link to={`/live?${new URLSearchParams({ flight: `${flight.carrierIata}${flight.flightNumber}`, ...(flight.departure.iata ? { from: flight.departure.iata } : {}), ...(flight.arrival.iata ? { to: flight.arrival.iata } : {}) })}`}
+                className="btn-ghost !py-2" title="Look for an aircraft currently broadcasting this flight's callsign">Find live position</Link>
+            )}
             {canSave && <button onClick={save} disabled={saved === 'saved'} className="btn-ghost !py-2">{saved === 'saved' ? 'Saved ✓' : 'Save flight'}</button>}
             <button onClick={refresh} disabled={!canRefresh(s)} aria-busy={s.phase === 'refreshing'} className="btn-primary !py-2">
               <svg viewBox="0 0 24 24" className={`h-4 w-4 ${s.phase === 'refreshing' ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
@@ -131,11 +135,11 @@ export default function FlightDetails() {
           </div>
         </div>
         {s.refreshError && (
-          <p role="alert" className="mt-3 rounded-lg bg-rose-400/10 px-3 py-2 text-xs text-rose-200">
+          <p role="alert" className="mt-3 rounded-lg bg-rose-400/10 px-3 py-2 text-xs text-rose-700">
             Refresh failed: {(ERROR_COPY[s.refreshError.code] ?? [s.refreshError.error])[0]} Showing the information retrieved at {s.lastSuccessAt ? fmtClock(s.lastSuccessAt) : 'the last successful update'}.
           </p>
         )}
-        {saved === 'error' && <p className="mt-2 text-xs text-rose-300">Could not save — browser storage is unavailable.</p>}
+        {saved === 'error' && <p className="mt-2 text-xs text-rose-600">Could not save — browser storage is unavailable.</p>}
         {status.source === 'none' && <p className="mt-3 text-xs text-haze-500">Operational status: {UNAVAILABLE} Times below are the published schedule unless marked Estimated or Actual.</p>}
       </header>
 

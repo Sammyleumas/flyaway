@@ -59,7 +59,7 @@ export default function MyTrips() {
                     <span className="min-w-0 flex-1 text-sm text-white">{s.from} → {s.to}
                       <span className="block text-xs text-haze-500">{longDate(s.departureDate)}{s.scheduledDeparture ? ` · scheduled ${localTime(s.scheduledDeparture)}` : ''}</span></span>
                     {s.key && <Link className="text-xs font-semibold text-aero-300" to={`/flight/${s.departureDate}/${encodeURIComponent(s.key)}`}>Live status</Link>}
-                    <button onClick={() => { removeSaved(s.id); refresh(); }} className="text-xs text-haze-500 hover:text-rose-300">Remove</button>
+                    <button onClick={() => { removeSaved(s.id); refresh(); }} className="text-xs text-haze-500 hover:text-rose-600">Remove</button>
                   </li>
                 ))}
               </ul>
@@ -89,10 +89,10 @@ export default function MyTrips() {
               <AirportInput label="From" value={na.from} onChange={(x) => setNa({ ...na, from: x })} />
               <AirportInput label="To" value={na.to} onChange={(x) => setNa({ ...na, to: x })} icon="arr" />
               <div className="grid grid-cols-2 gap-2">
-                <input type="date" className="field [color-scheme:dark]" value={na.date} onChange={(e) => setNa({ ...na, date: e.target.value })} aria-label="Date (optional)" />
+                <input type="date" className="field" value={na.date} onChange={(e) => setNa({ ...na, date: e.target.value })} aria-label="Date (optional)" />
                 <input type="number" min="1" className="field" placeholder="Target USD" value={na.price} onChange={(e) => setNa({ ...na, price: e.target.value })} aria-label="Target price (optional)" />
               </div>
-              {err && <p className="text-sm text-rose-300">{err}</p>}
+              {err && <p className="text-sm text-rose-600">{err}</p>}
               <button className="btn-primary w-full">Watch route</button>
             </form>
             <ul className="mt-4 space-y-2">
@@ -100,7 +100,7 @@ export default function MyTrips() {
                 <li key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-night-800/60 px-3 py-2 text-sm">
                   <Link to={`/flights/results?from=${a.from}&to=${a.to}&date=${a.date ?? ''}`} className="font-mono text-white hover:text-aero-300">{a.from} → {a.to}
                     <span className="ml-2 font-sans text-xs text-haze-400">{findAirport(a.to)?.city}{a.targetPrice ? ` · ≤ $${a.targetPrice}` : ''}</span></Link>
-                  <button onClick={() => { removeAlert(a.id); refresh(); }} className="text-xs text-haze-500 hover:text-rose-300">Delete</button>
+                  <button onClick={() => { removeAlert(a.id); refresh(); }} className="text-xs text-haze-500 hover:text-rose-600">Delete</button>
                 </li>
               ))}
             </ul>

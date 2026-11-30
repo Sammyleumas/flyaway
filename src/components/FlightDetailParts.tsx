@@ -36,7 +36,7 @@ function TimeCell({ r }: { r: ResolvedTime | null }) {
   return (
     <span title={`${BASIS_NOTE[r.basis]}. Original: ${[r.original.local && `local ${r.original.local}`, r.original.utc && `UTC ${r.original.utc}`].filter(Boolean).join(', ')}`}>
       <span className="font-mono text-white">{r.time}</span>
-      {r.zoneLabel && <span className={`ml-1.5 text-[10px] font-semibold ${r.basis === 'utc' ? 'text-amber-300' : 'text-haze-500'}`}>{r.zoneLabel}</span>}
+      {r.zoneLabel && <span className={`ml-1.5 text-[10px] font-semibold ${r.basis === 'utc' ? 'text-amber-700' : 'text-haze-500'}`}>{r.zoneLabel}</span>}
       <span className="block text-[11px] text-haze-500">{longDate(r.date)}</span>
     </span>
   );
@@ -58,7 +58,7 @@ export function TimesTable({ p }: { p: FlightPoint }) {
       {present.map(([kind, sub, r]) => (
         <div key={kind + sub} className="flex items-start justify-between gap-4 py-2.5">
           <dt className="text-sm">
-            <span className={`font-semibold ${kind === 'Actual' ? 'text-emerald-300' : kind === 'Estimated' ? 'text-aero-300' : 'text-haze-200'}`}>{kind}</span>
+            <span className={`font-semibold ${kind === 'Actual' ? 'text-emerald-600' : kind === 'Estimated' ? 'text-aero-300' : 'text-haze-200'}`}>{kind}</span>
             <span className="block text-[11px] text-haze-500">{sub}</span>
           </dt>
           <dd className="text-right text-sm"><TimeCell r={r} /></dd>

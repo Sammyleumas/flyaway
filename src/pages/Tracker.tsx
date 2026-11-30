@@ -29,9 +29,9 @@ export default function Tracker() {
       <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <form onSubmit={submit} className="card grid gap-3 p-5 sm:grid-cols-[1fr_200px_auto] sm:items-end" noValidate>
           <div><label className="label" htmlFor="fn">Flight number</label><input id="fn" className="field font-mono uppercase" placeholder="e.g. BA74" value={code} onChange={(e) => setCode(e.target.value)} /></div>
-          <div><label className="label" htmlFor="td">Date</label><input id="td" type="date" className="field [color-scheme:dark]" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          <div><label className="label" htmlFor="td">Date</label><input id="td" type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} /></div>
           <button className="btn-primary h-[46px]" disabled={loading}>{loading ? 'Tracking…' : 'Track'}</button>
-          {formErr && <p role="alert" className="text-sm text-rose-300 sm:col-span-3">{formErr}</p>}
+          {formErr && <p role="alert" className="text-sm text-rose-600 sm:col-span-3">{formErr}</p>}
         </form>
         <div className="mt-8 space-y-3">
           {loading && [0, 1].map((i) => <FlightSkeleton key={i} />)}

@@ -3,18 +3,36 @@
 @tailwind utilities;
 
 @layer base {
-  html { color-scheme: dark; }
+  /* Light (default) — matches the FLYAWAY UI reference: light canvas, white cards, navy text, aviation blue. */
+  :root, .theme-light {
+    --bg: 243 246 251; --card: 255 255 255; --field: 246 248 252; --raised: 226 232 240; --raised2: 203 213 225;
+    --fg: 11 27 58; --fg-1: 15 30 60; --fg-2: 30 45 75; --fg-3: 71 85 105; --fg-4: 100 116 139; --fg-5: 140 154 176;
+    --link: 22 89 199; --accent: 14 116 144; --accent-strong: 8 145 178;
+    color-scheme: light;
+    color: rgb(var(--fg-1));
+  }
+  /* Navy surfaces: header, hero, footer, overlays. */
+  .theme-dark {
+    --bg: 5 11 24; --card: 10 20 40; --field: 15 29 56; --raised: 22 40 75; --raised2: 31 53 96;
+    --fg: 255 255 255; --fg-1: 238 242 248; --fg-2: 215 222 234; --fg-3: 174 185 204; --fg-4: 133 146 170; --fg-5: 110 122 146;
+    --link: 141 184 255; --accent: 127 231 242; --accent-strong: 61 214 230;
+    color-scheme: dark;
+  }
   body { @apply bg-night-950 text-haze-100 font-sans antialiased; font-feature-settings: 'tnum' 1, 'cv11' 1; }
-  ::selection { @apply bg-aero-500/40; }
+  ::selection { @apply bg-aero-500/25; }
 }
 @layer components {
-  .card { @apply rounded-2xl border border-white/[0.07] bg-night-900/70 backdrop-blur; }
-  .field { @apply w-full rounded-xl border border-white/10 bg-night-800/80 px-4 py-3 text-sm text-white placeholder:text-haze-500 outline-none transition focus:border-aero-500 focus:ring-2 focus:ring-aero-500/25; }
+  .card { @apply rounded-2xl border border-white/[0.08] bg-night-900 shadow-[0_1px_2px_rgba(11,27,58,.04),0_8px_24px_-12px_rgba(11,27,58,.12)]; }
+  .theme-dark .card { @apply shadow-none backdrop-blur; }
+  .field { @apply w-full rounded-xl border border-white/[0.12] bg-night-800 px-4 py-3 text-sm text-white placeholder:text-haze-500 outline-none transition focus:border-aero-500 focus:ring-2 focus:ring-aero-500/20; }
   .label { @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-haze-400; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply btn bg-aero-500 text-white shadow-[0_8px_30px_-8px_rgba(47,123,255,.7)] hover:bg-aero-400; }
-  .btn-ghost { @apply btn border border-white/10 text-haze-200 hover:border-white/25 hover:text-white; }
+  .btn-primary { @apply btn bg-aero-500 text-snow shadow-[0_8px_24px_-10px_rgba(31,111,235,.7)] hover:bg-aero-600; }
+  .btn-ghost { @apply btn border border-white/[0.15] bg-night-900 text-haze-200 hover:border-aero-500 hover:text-aero-600; }
+  .theme-dark .btn-ghost { @apply bg-transparent hover:text-white; }
   .eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-400; }
-  .skeleton { @apply rounded-lg bg-[linear-gradient(90deg,#0F1D38_0%,#16284B_50%,#0F1D38_100%)] bg-[length:800px_100%] animate-shimmer; }
-  .grid-bg { background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 48px 48px; }
+  .skeleton { @apply rounded-lg bg-[linear-gradient(90deg,rgb(var(--raised))_0%,rgb(var(--field))_50%,rgb(var(--raised))_100%)] bg-[length:800px_100%] animate-shimmer; }
+  .grid-bg { background-image: linear-gradient(rgb(var(--fg) / .04) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--fg) / .04) 1px, transparent 1px); background-size: 48px 48px; }
+  /* Sky hero (no stock photo bundled). Drop a licensed image at public/hero.jpg and set --hero-image to use one. */
+  .hero-sky { background: var(--hero-image, none) center/cover, radial-gradient(ellipse 70% 60% at 75% 30%, rgba(120,170,255,.35), transparent 60%), radial-gradient(ellipse 90% 50% at 30% 100%, rgba(255,255,255,.12), transparent 60%), linear-gradient(180deg, #0A1A3A 0%, #143A7A 55%, #2B63B8 100%); }
 }

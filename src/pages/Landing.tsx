@@ -33,33 +33,42 @@ const SERVICES = [
   { title: 'Global schedules', body: 'Search scheduled flights between any two airports, worldwide, by date.', tag: 'OAG Flight Info', live: true },
   { title: 'Flight status', body: 'Estimated and actual gate times, terminals, gates and delay states as the airline reports them.', tag: 'OAG Status', live: true },
   { title: 'Fare comparison', body: 'Price comparison arrives with a dedicated fares provider. We never estimate or invent prices.', tag: 'Fares provider', live: false },
-  { title: 'Live positions', body: 'Real aircraft positions require an ADS-B feed. Schedules are never shown as live tracks.', tag: 'ADS-B provider', live: false },
+  { title: 'Live positions', body: 'Reported ADS-B positions from the tracking provider, labelled live only when recent. Schedules are never shown as tracks.', tag: 'OpenSky Network', live: true },
 ];
 
 export default function Landing() {
   return (
     <>
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(47,123,255,.28),transparent_60%)]" />
-        <div className="grid-bg absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
-        <div className="pointer-events-none absolute inset-x-0 top-16 mx-auto h-[420px] max-w-6xl opacity-70 sm:top-10"><NetworkMap /></div>
-        <div className="relative mx-auto max-w-7xl px-4 pb-20 pt-16 sm:px-6 sm:pt-24">
-          <div className="max-w-3xl animate-rise">
-            <p className="eyebrow">Global flight intelligence</p>
-            <h1 className="mt-4 text-4xl font-extrabold leading-[1.05] tracking-tight text-white sm:text-6xl">
-              Every flight.<br /><span className="bg-gradient-to-r from-aero-400 via-cyan-300 to-white bg-clip-text text-transparent">One clear view.</span>
-            </h1>
-            <p className="mt-5 max-w-xl text-lg text-haze-300">
-              FLYAWAY brings schedules, flight status and airport intelligence for the world's airlines into a single, precise workspace.
-            </p>
+      <section className="theme-dark hero-sky relative overflow-hidden text-haze-100">
+        <div className="pointer-events-none absolute inset-x-0 top-6 mx-auto h-[380px] max-w-6xl opacity-60"><NetworkMap /></div>
+        <img src="/flyaway-logo-512.png" alt="" aria-hidden className="pointer-events-none absolute right-10 top-16 hidden w-[240px] opacity-90 xl:block" />
+        <div className="relative mx-auto max-w-7xl px-4 pb-14 pt-14 sm:px-6 sm:pt-20">
+          <div className="max-w-2xl animate-rise">
+            <h1 className="text-5xl font-extrabold tracking-tight text-white sm:text-6xl">Flyaway</h1>
+            <p className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">Explore. Track. Fly.</p>
+            <p className="mt-4 max-w-md text-lg text-haze-200">Your complete flight companion for a smarter travel experience.</p>
           </div>
-          <div className="mt-12"><SearchForm initial={{ from: 'LOS', to: 'LHR' }} /></div>
-          <div className="mt-6 flex flex-wrap gap-2 text-xs text-haze-400">
-            <span>Popular:</span>
-            {[['LOS', 'LHR'], ['ABV', 'DXB'], ['ACC', 'JFK'], ['NBO', 'CDG']].map(([a, b]) => (
-              <Link key={a + b} to={`/flights?from=${a}&to=${b}`} className="rounded-full border border-white/10 px-3 py-1 font-mono text-haze-200 hover:border-aero-500 hover:text-white">{a} → {b}</Link>
+          <div className="theme-light mt-10 max-w-5xl rounded-3xl"><SearchForm initial={{ from: 'LOS', to: 'LHR' }} /></div>
+          <ul className="mt-10 grid max-w-4xl grid-cols-2 gap-6 text-center text-sm font-semibold text-white sm:grid-cols-4">
+            {[
+              ['Real flight data', 'M12 2 3 7v6c0 5 4 8 9 9 5-1 9-4 9-9V7z', '/flights'],
+              ['Live tracking', 'M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12zm0-9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', '/live'],
+              ['Flight details', 'M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4', '/track'],
+              ['Global coverage', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18', '/airports'],
+            ].map(([label, d, to]) => (
+              <li key={label}><Link to={to} className="group flex flex-col items-center gap-2">
+                <svg viewBox="0 0 24 24" className="h-6 w-6 text-haze-100 transition group-hover:text-cyan-300" fill="none" stroke="currentColor" strokeWidth="1.7"><path d={d} /></svg>{label}
+              </Link></li>
             ))}
-          </div>
+          </ul>
+        </div>
+      </section>
+      <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-haze-400">
+          <span className="font-semibold text-haze-200">Popular routes:</span>
+          {[['LOS', 'LHR'], ['ABV', 'DXB'], ['ACC', 'JFK'], ['NBO', 'CDG']].map(([a, b]) => (
+            <Link key={a + b} to={`/flights?from=${a}&to=${b}`} className="rounded-full border border-white/[0.12] bg-night-900 px-3 py-1 font-mono text-haze-200 shadow-sm hover:border-aero-500 hover:text-aero-600">{a} → {b}</Link>
+          ))}
         </div>
       </section>
 
@@ -75,7 +84,7 @@ export default function Landing() {
           {SERVICES.map((s) => (
             <div key={s.title} className="card p-6">
               <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${s.live ? 'bg-cyan-400/10 text-cyan-300' : 'bg-white/5 text-haze-400'}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${s.live ? 'bg-cyan-400' : 'bg-haze-500'}`} />{s.tag}{s.live ? '' : ' · Phase 3'}
+                <span className={`h-1.5 w-1.5 rounded-full ${s.live ? 'bg-cyan-400' : 'bg-haze-500'}`} />{s.tag}{s.live ? '' : ' · later phase'}
               </span>
               <h3 className="mt-5 text-lg font-bold text-white">{s.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-haze-400">{s.body}</p>

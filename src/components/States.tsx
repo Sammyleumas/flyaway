@@ -7,7 +7,7 @@ export function StatusBadge({ status }: { status?: string }) {
 }
 
 export function Panel({ icon, title, children, action }: { icon: 'empty' | 'error' | 'lock' | 'info'; title: string; children?: ReactNode; action?: ReactNode }) {
-  const color = icon === 'error' ? 'text-rose-300 bg-rose-400/10' : icon === 'lock' ? 'text-amber-300 bg-amber-400/10' : 'text-cyan-300 bg-cyan-400/10';
+  const color = icon === 'error' ? 'text-rose-600 bg-rose-400/10' : icon === 'lock' ? 'text-amber-700 bg-amber-400/10' : 'text-cyan-300 bg-cyan-400/10';
   return (
     <div className="card mx-auto max-w-xl px-6 py-12 text-center animate-rise">
       <div className={`mx-auto mb-5 grid h-12 w-12 place-items-center rounded-2xl ${color}`}>

@@ -140,7 +140,7 @@ function Leg({ title, from, to, date, enabled }: { title: string; from: string; 
           <button onClick={leg.loadMore} disabled={leg.more} className="btn-ghost" aria-busy={leg.more}>{leg.more ? 'Searching available flights...' : 'Load more flights'}</button>
         </div>
       )}
-      {leg.error && leg.flights.length > 0 && <p className="mt-4 text-center text-sm text-rose-300">{leg.error.error}</p>}
+      {leg.error && leg.flights.length > 0 && <p className="mt-4 text-center text-sm text-rose-600">{leg.error.error}</p>}
       {leg.fetchedAt && !leg.loading && <p className="mt-6 text-center text-[11px] text-haze-500">Source: OAG · retrieved {new Date(leg.fetchedAt).toLocaleTimeString()} · times are local to each airport</p>}
     </section>
   );

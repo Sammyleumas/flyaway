@@ -1,9 +1,9 @@
 import { mapStatus, STATUS_TONE, type FlightStatus, type StatusTone } from '../../shared/status.ts';
 
 const TONE: Record<StatusTone, string> = {
-  ok: 'bg-emerald-400/10 text-emerald-300 ring-emerald-400/30',
-  warn: 'bg-amber-400/10 text-amber-300 ring-amber-400/30',
-  bad: 'bg-rose-400/10 text-rose-300 ring-rose-400/30',
+  ok: 'bg-emerald-400/10 text-emerald-600 ring-emerald-400/30',
+  warn: 'bg-amber-400/10 text-amber-700 ring-amber-400/30',
+  bad: 'bg-rose-400/10 text-rose-600 ring-rose-400/30',
   neutral: 'bg-aero-500/10 text-aero-300 ring-aero-500/30',
   muted: 'bg-white/5 text-haze-400 ring-white/10',
 };
