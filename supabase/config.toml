@@ -1,0 +1,7 @@
+project_id = "flyaway"
+
+[functions.flight-search]
+verify_jwt = false  # public search; the function resolves the user itself when a token is present
+
+[functions.flight-details]
+verify_jwt = false

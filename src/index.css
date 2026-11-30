@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { color-scheme: dark; }
+  body { @apply bg-night-950 text-haze-100 font-sans antialiased; font-feature-settings: 'tnum' 1, 'cv11' 1; }
+  ::selection { @apply bg-aero-500/40; }
+}
+@layer components {
+  .card { @apply rounded-2xl border border-white/[0.07] bg-night-900/70 backdrop-blur; }
+  .field { @apply w-full rounded-xl border border-white/10 bg-night-800/80 px-4 py-3 text-sm text-white placeholder:text-haze-500 outline-none transition focus:border-aero-500 focus:ring-2 focus:ring-aero-500/25; }
+  .label { @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-haze-400; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-aero-500 text-white shadow-[0_8px_30px_-8px_rgba(47,123,255,.7)] hover:bg-aero-400; }
+  .btn-ghost { @apply btn border border-white/10 text-haze-200 hover:border-white/25 hover:text-white; }
+  .eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-400; }
+  .skeleton { @apply rounded-lg bg-[linear-gradient(90deg,#0F1D38_0%,#16284B_50%,#0F1D38_100%)] bg-[length:800px_100%] animate-shimmer; }
+  .grid-bg { background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 48px 48px; }
+}
