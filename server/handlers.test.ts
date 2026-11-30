@@ -1,77 +1,244 @@
+// Automated tests for the OAG integration layer.
+// All upstream responses here are MOCKS injected via a fetch double. They are synthetic, never real
+// flight data, and never reach the UI. Live verification requires a real OAG_API_KEY (see README).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { detailHandler, searchHandler } from './handlers.ts';
 import { _resetRateLimit } from './rateLimit.ts';
+import { _resetCache } from './cache.ts';
 
-// The stub below is a transport double so the handler can be exercised without network access.
-// Its payload is synthetic, clearly marked, and never reaches the UI.
-const okFetch = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
-const req = (q: string) => new Request(`https://flyaway.test/api/flights?${q}`);
+type FetchMock = ReturnType<typeof vi.fn>;
+const mockFetch = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers })) as unknown as typeof fetch & FetchMock;
+const call = (f: unknown, i = 0) => (f as FetchMock).mock.calls[i] as [string, RequestInit];
+const req = (q: string) => new Request(`https://flyaway.test/api/flights/search?${q}`);
+const LOS_LHR = 'origin=LOS&destination=LHR&date=2026-11-30';
 
-beforeEach(() => { _resetRateLimit(); process.env.OAG_API_KEY = 'test-key'; });
-afterEach(() => { delete process.env.OAG_API_KEY; });
+const MOCK_RECORD = { // synthetic, shape-only
+  carrier: { iata: 'XX' }, flightNumber: 1, scheduleInstanceKey: 'mock-1',
+  departure: { airport: { iata: 'LOS' }, date: { local: '2026-11-30' }, time: { local: '22:00' } },
+  arrival: { airport: { iata: 'LHR' }, date: { local: '2026-12-01' }, time: { local: '05:00' } },
+};
 
-describe('searchHandler', () => {
-  it('reports missing configuration honestly', async () => {
-    delete process.env.OAG_API_KEY;
-    const r = await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'));
-    expect(r.status).toBe(503);
-    expect((await r.json()).code).toBe('not_configured');
+beforeEach(() => { _resetRateLimit(); _resetCache(); process.env.OAG_API_KEY = 'secret-test-key'; process.env.OAG_CACHE_TTL_SECONDS = '60'; });
+afterEach(() => { delete process.env.OAG_API_KEY; delete process.env.OAG_CACHE_TTL_SECONDS; delete process.env.OAG_TIMEOUT_MS; vi.restoreAllMocks(); });
+
+describe('1. valid airport search', () => {
+  it('maps origin/destination/date to documented OAG v2 parameters and authenticates by header', async () => {
+    const f = mockFetch({ data: [MOCK_RECORD], paging: { limit: 25, totalCount: 1, totalPages: 1 } });
+    const r = await searchHandler(req('origin=los&destination=lhr&date=2026-11-30'), f);
+    expect(r.status).toBe(200);
+    const [url, init] = call(f);
+    const u = new URL(url);
+    expect(u.origin + u.pathname).toBe('https://api.oag.com/flight-instances/');
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({
+      DepartureAirport: 'LOS', ArrivalAirport: 'LHR', DepartureDateTime: '2026-11-30T00:00/2026-11-30T23:59',
+      CodeType: 'IATA', Content: 'Status', version: 'v2', Limit: '25',
+    });
+    expect(init.headers).toMatchObject({ 'Subscription-Key': 'secret-test-key' });
+    const body = await r.json();
+    expect(body).toMatchObject({ count: 1, totalCount: 1, source: 'oag' });
+    expect(body.flights[0]).toMatchObject({ carrierIata: 'XX', flightNumber: '1', key: 'mock-1' });
   });
-  it('rejects invalid input before calling OAG', async () => {
-    const f = okFetch({});
-    const r = await searchHandler(req('from=LO&to=LHR&date=2026-11-30'), f);
+  it('accepts legacy from/to aliases and carrier + flight number searches', async () => {
+    const f = mockFetch({ data: [] });
+    await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'), f);
+    await searchHandler(req('carrier=ba&flightNumber=74&date=2026-11-30'), f);
+    const u = new URL(call(f, 1)[0]);
+    expect(u.searchParams.get('CarrierCode')).toBe('BA');
+    expect(u.searchParams.get('FlightNumber')).toBe('74');
+  });
+});
+
+describe('2–4. input validation (no upstream call)', () => {
+  it.each([
+    ['missing origin', 'destination=LHR&date=2026-11-30', /origin is required/],
+    ['missing destination', 'origin=LOS&date=2026-11-30', /destination is required/],
+    ['invalid date', 'origin=LOS&destination=LHR&date=2026-02-30', /valid YYYY-MM-DD/],
+    ['missing date', 'origin=LOS&destination=LHR', /date is required/],
+    ['malformed airport', 'origin=LAGOS&destination=LHR&date=2026-11-30', /IATA/],
+    ['injection attempt', 'origin=LO%26S&destination=LHR&date=2026-11-30', /IATA/],
+  ])('%s → 400', async (_n, q, msg) => {
+    const f = mockFetch({});
+    const r = await searchHandler(req(q), f);
     expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatch(msg);
     expect(f).not.toHaveBeenCalled();
   });
-  it('sends the key as a header and the documented v2 query', async () => {
-    const f = okFetch({ data: [], paging: { totalCount: 0 } });
-    const r = await searchHandler(req('from=los&to=lhr&date=2026-11-30'), f);
+});
+
+describe('5–6. credentials and subscription', () => {
+  it('missing key → 503 not_configured, no upstream call', async () => {
+    delete process.env.OAG_API_KEY;
+    const f = mockFetch({});
+    const r = await searchHandler(req(LOS_LHR), f);
+    expect(r.status).toBe(503);
+    expect((await r.json()).code).toBe('not_configured');
+    expect(f).not.toHaveBeenCalled();
+  });
+  it.each([[401, 'invalid key'], [403, 'expired / unsubscribed product']])('upstream %i (%s) → safe auth error', async (status) => {
+    const f = mockFetch({ message: 'Access denied due to invalid subscription key secret-test-key', internal: 'x' }, status, { 'x-internal-trace': 'abc' });
+    const r = await searchHandler(req(LOS_LHR), f);
+    const text = await r.text();
+    expect(r.status).toBe(502);
+    expect(JSON.parse(text)).toEqual({ error: 'Flight data service authentication failed.', code: 'unauthorized', status });
+    expect(text).not.toContain('secret-test-key');       // upstream body is not forwarded
+    expect(r.headers.get('x-internal-trace')).toBeNull(); // upstream headers are not forwarded
+  });
+});
+
+describe('7. empty response', () => {
+  it('returns an empty, well-formed page', async () => {
+    const r = await searchHandler(req(LOS_LHR), mockFetch({ data: [], paging: { limit: 25, totalCount: 0, totalPages: 0 } }));
     expect(r.status).toBe(200);
-    const [url, init] = (f as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    const u = new URL(url as string);
-    expect(u.origin + u.pathname).toBe('https://api.oag.com/flight-instances/');
-    expect(u.searchParams.get('DepartureAirport')).toBe('LOS');
-    expect(u.searchParams.get('ArrivalAirport')).toBe('LHR');
-    expect(u.searchParams.get('version')).toBe('v2');
-    expect(u.search).not.toContain('test-key');
-    expect((init as RequestInit).headers).toMatchObject({ 'Subscription-Key': 'test-key' });
+    expect(await r.json()).toMatchObject({ flights: [], count: 0, totalCount: 0 });
   });
-  it('follows only OAG paging URLs verbatim', async () => {
-    const f = okFetch({ data: [] });
-    const next = 'https://api.oag.com/flight-instances?DepartureDate=2026-11-30&Limit=25&version=v2&After=abc';
-    await searchHandler(req(`cursor=${encodeURIComponent(next)}`), f);
-    expect((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe(next);
-    const bad = await searchHandler(req(`cursor=${encodeURIComponent('https://evil.example/flights')}`), f);
-    expect(bad.status).toBe(400);
-  });
-  it('maps upstream 401 and 429', async () => {
-    expect((await (await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'), okFetch({}, 401))).json()).code).toBe('unauthorized');
-    _resetRateLimit();
-    const r = await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'), okFetch({}, 429));
+});
+
+describe('8. rate limits', () => {
+  it('upstream 429 → 429 with Retry-After forwarded', async () => {
+    const r = await searchHandler(req(LOS_LHR), mockFetch({}, 429, { 'Retry-After': '30' }));
     expect(r.status).toBe(429);
+    expect(r.headers.get('Retry-After')).toBe('30');
+    expect((await r.json()).error).toBe('Flight search is temporarily limited. Please try again shortly.');
   });
-  it('flags an unexpected response shape', async () => {
-    const r = await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'), okFetch({ unexpected: true }));
-    expect((await r.json()).code).toBe('invalid_response');
-  });
-  it('rate-limits a single client', async () => {
+  it('local per-client limiter protects the subscription', async () => {
     process.env.RATE_LIMIT_PER_MINUTE = '2';
-    const f = okFetch({ data: [] });
-    await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'), f);
-    await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'), f);
-    const r = await searchHandler(req('from=LOS&to=LHR&date=2026-11-30'), f);
+    const f = mockFetch({ data: [] });
+    await searchHandler(req(LOS_LHR), f);
+    await searchHandler(req('origin=LOS&destination=CDG&date=2026-11-30'), f);
+    const r = await searchHandler(req('origin=LOS&destination=AMS&date=2026-11-30'), f);
     expect(r.status).toBe(429);
-    expect(r.headers.get('Retry-After')).toBeTruthy();
+    expect(Number(r.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(f).toHaveBeenCalledTimes(2);
     delete process.env.RATE_LIMIT_PER_MINUTE;
   });
 });
 
-describe('detailHandler', () => {
-  it('validates and builds the single-instance path', async () => {
-    const f = okFetch({ data: [{ carrier: { iata: 'XX' }, flightNumber: 1, departure: { airport: { iata: 'LOS' } }, arrival: { airport: { iata: 'LHR' } } }] });
-    const r = await detailHandler(new Request('https://x/api/flight?date=2026-11-30&key=abc-123'), f);
+describe('9. network failures', () => {
+  it('timeout → 504 timeout (real AbortSignal.timeout against a hanging fetch)', async () => {
+    process.env.OAG_TIMEOUT_MS = '50';
+    const hang = vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+      init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+    })) as unknown as typeof fetch;
+    const r = await searchHandler(req(LOS_LHR), hang);
+    expect(r.status).toBe(504);
+    expect((await r.json()).code).toBe('timeout');
+  });
+  it('connection failure → 502 without leaking the URL or error text', async () => {
+    const boom = vi.fn(async () => { throw new TypeError('fetch failed: https://api.oag.com/flight-instances/?secret'); }) as unknown as typeof fetch;
+    const r = await searchHandler(req(LOS_LHR), boom);
+    const text = await r.text();
+    expect(r.status).toBe(502);
+    expect(JSON.parse(text)).toEqual({ error: "We couldn't connect to the flight data service.", code: 'upstream_unavailable' });
+  });
+});
+
+describe('10. pagination', () => {
+  const next = 'https://api.oag.com/flight-instances?DepartureDate=2026-11-30&Limit=1&version=v2&After=202611302200-abc';
+  it('returns OAG paging metadata and follows next verbatim with server-side credentials', async () => {
+    const page1 = await searchHandler(req(LOS_LHR), mockFetch({ data: [MOCK_RECORD], paging: { limit: 1, totalCount: 23, totalPages: 23, next } }));
+    const b = await page1.json();
+    expect(b).toMatchObject({ totalCount: 23, totalPages: 23, next });
+    const f = mockFetch({ data: [], paging: { limit: 1, totalCount: 23, totalPages: 23 } });
+    const page2 = await searchHandler(req(`cursor=${encodeURIComponent(b.next)}`), f);
+    expect(page2.status).toBe(200);
+    expect(call(f)[0]).toBe(next);
+    expect(call(f)[1].headers).toMatchObject({ 'Subscription-Key': 'secret-test-key' });
+    expect((await page2.json()).next).toBeUndefined(); // last page: no next link → UI stops
+  });
+  it.each([
+    'https://evil.example/flight-instances?After=x',
+    'http://api.oag.com/flight-instances?After=x',
+    'https://api.oag.com.evil.example/flight-instances',
+    'https://api.oag.com/some-other-api',
+    'javascript:alert(1)',
+  ])('rejects untrusted cursor %s', async (c) => {
+    const f = mockFetch({});
+    expect((await searchHandler(req(`cursor=${encodeURIComponent(c)}`), f)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('drops an upstream next link pointing off-host', async () => {
+    const r = await searchHandler(req(LOS_LHR), mockFetch({ data: [], paging: { next: 'https://evil.example/x' } }));
+    expect((await r.json()).next).toBeUndefined();
+  });
+});
+
+describe('11. missing optional fields', () => {
+  it('omits absent fields instead of inventing them', async () => {
+    const minimal = { carrier: { iata: 'XX' }, flightNumber: 2, departure: { airport: { iata: 'LOS' } }, arrival: { airport: { iata: 'LHR' } } };
+    const r = await searchHandler(req(LOS_LHR), mockFetch({ data: [minimal] }));
+    const f = (await r.json()).flights[0];
+    expect(f.carrierIata).toBe('XX');
+    for (const k of ['durationMinutes', 'aircraftIata', 'status', 'stops', 'key']) expect(f[k]).toBeUndefined();
+    expect(f.departure.times).toEqual({});
+  });
+});
+
+describe('12. unexpected response structure', () => {
+  it.each([[{ unexpected: true }], [[1, 2]], ['<html>gateway</html>'], [{ data: 'nope' }]])('→ 502 invalid_response (%#)', async (body) => {
+    const r = await searchHandler(req(LOS_LHR), mockFetch(body));
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: 'The flight data service returned an unexpected response.', code: 'invalid_response' });
+  });
+});
+
+describe('caching and duplicate-request protection', () => {
+  it('serves repeat searches from cache within the TTL', async () => {
+    const f = mockFetch({ data: [MOCK_RECORD] });
+    const a = await searchHandler(req(LOS_LHR), f);
+    const b = await searchHandler(req('origin=los&destination=lhr&date=2026-11-30'), f);
+    expect(a.headers.get('X-Flyaway-Cache')).toBe('MISS');
+    expect(b.headers.get('X-Flyaway-Cache')).toBe('HIT');
+    expect(f).toHaveBeenCalledTimes(1);
+    expect((await b.json()).fetchedAt).toBe((await a.json()).fetchedAt); // cached data keeps its original retrieval time
+  });
+  it('collapses concurrent identical requests into one upstream call', async () => {
+    const f = mockFetch({ data: [] });
+    await Promise.all([searchHandler(req(LOS_LHR), f), searchHandler(req(LOS_LHR), f), searchHandler(req(LOS_LHR), f)]);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('does not cache errors, and can be disabled', async () => {
+    const bad = mockFetch({}, 500);
+    await searchHandler(req(LOS_LHR), bad); await searchHandler(req(LOS_LHR), bad);
+    expect(bad).toHaveBeenCalledTimes(2);
+    _resetCache(); process.env.OAG_CACHE_TTL_SECONDS = '0';
+    const f = mockFetch({ data: [] });
+    const r = await searchHandler(req(LOS_LHR), f); await searchHandler(req(LOS_LHR), f);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(r.headers.get('Cache-Control')).toBe('no-store');
+  });
+  it('different searches use different cache keys', async () => {
+    const f = mockFetch({ data: [] });
+    await searchHandler(req(LOS_LHR), f);
+    await searchHandler(req('origin=LOS&destination=LHR&date=2026-12-01'), f);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('secret hygiene', () => {
+  it('never writes the key to logs', async () => {
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...a) => { logs.push(a.join(' ')); });
+    vi.spyOn(console, 'error').mockImplementation((...a) => { logs.push(a.join(' ')); });
+    await searchHandler(req(LOS_LHR), mockFetch({ data: [] }));
+    await searchHandler(req('origin=LOS&destination=CDG&date=2026-11-30'), mockFetch({}, 401));
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.join('\n')).not.toContain('secret-test-key');
+  });
+  it('rejects non-GET methods', async () => {
+    const r = await searchHandler(new Request('https://x/api/flights/search', { method: 'POST' }));
+    expect(r.status).toBe(405);
+  });
+});
+
+describe('single-flight lookup', () => {
+  it('builds /flight-instances/{DepartureDate}/{ScheduleInstanceKey}', async () => {
+    const f = mockFetch({ data: [MOCK_RECORD] });
+    const r = await detailHandler(new Request('https://x/api/flight?date=2026-11-30&key=mock-1'), f);
     expect(r.status).toBe(200);
-    expect(String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])).toMatch(/^https:\/\/api\.oag\.com\/flight-instances\/2026-11-30\/abc-123\?/);
+    expect(call(f)[0]).toMatch(/^https:\/\/api\.oag\.com\/flight-instances\/2026-11-30\/mock-1\?.*version=v2/);
+  });
+  it('rejects path traversal in the key', async () => {
     expect((await detailHandler(new Request('https://x/api/flight?date=2026-11-30&key=../../x'))).status).toBe(400);
   });
 });

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { Flight } from '../../shared/flight.ts';
+import { missingCoreFields, type Flight } from '../../shared/flight.ts';
 import { findAirline } from '../data/airlines';
 import { findAirport } from '../data/airports';
 import { dayOffset, duration, flightCode, localTime } from '../lib/format';
@@ -33,12 +33,13 @@ export function FlightCard({ f, index = 0 }: { f: Flight; index?: number }) {
   const plus = dayOffset(f.departure.times.scheduled, f.arrival.times.scheduled);
   const dur = duration(f.durationMinutes);
   const canOpen = !!(f.key && f.departureDate);
+  const missing = missingCoreFields(f);
   const body = (
     <div className="card group p-5 transition hover:border-aero-500/40 hover:bg-night-800/70 animate-rise" style={{ animationDelay: `${Math.min(index, 10) * 40}ms` }}>
       <div className="flex items-center gap-3">
         <AirlineBadge iata={f.carrierIata} />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-white">{airline?.name ?? f.carrierIata ?? 'Airline'}</p>
+          <p className="truncate font-semibold text-white">{f.carrierName ?? airline?.name ?? f.carrierIata ?? 'Airline unavailable'}</p>
           <p className="font-mono text-xs text-haze-400">{flightCode(f)}{f.aircraftIata ? ` · ${f.aircraftIata}` : ''}</p>
         </div>
         <StatusBadge status={f.status} />
@@ -57,6 +58,11 @@ export function FlightCard({ f, index = 0 }: { f: Flight; index?: number }) {
           {plus > 0 && <span className="absolute -right-1 -top-2 text-[10px] font-bold text-cyan-400">+{plus}</span>}
         </div>
       </div>
+      {missing.length > 0 && (
+        <p className="mt-4 text-[11px] text-haze-500" title={`Not supplied by OAG: ${missing.join(', ')}`}>
+          Some flight details are currently unavailable.
+        </p>
+      )}
       {f.codeshares && <p className="mt-4 truncate text-[11px] text-haze-500">Also marketed as {f.codeshares.slice(0, 4).join(', ')}{f.codeshares.length > 4 ? '…' : ''}</p>}
     </div>
   );

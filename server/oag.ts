@@ -21,10 +21,14 @@ export async function oagGet(url: string, fetchImpl: typeof fetch = fetch): Prom
   try {
     res = await fetchImpl(url, {
       headers: { 'Subscription-Key': key, 'Cache-Control': 'no-cache', Accept: 'application/json' },
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(Number(process.env.OAG_TIMEOUT_MS ?? 15_000)),
     });
   } catch (err) {
-    return { error: 'OAG service is unreachable', code: 'upstream_unavailable', detail: String(err) };
+    // Never forward err details: they can include the request URL.
+    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return timedOut
+      ? { error: "The flight data service didn't respond in time", code: 'timeout' }
+      : { error: "We couldn't connect to the flight data service.", code: 'upstream_unavailable' };
   }
   const text = await res.text();
   let body: unknown = null;
@@ -32,15 +36,15 @@ export async function oagGet(url: string, fetchImpl: typeof fetch = fetch): Prom
   return { ok: res.ok, status: res.status, body, latencyMs: Date.now() - started, retryAfter: res.headers.get('Retry-After') ?? undefined };
 }
 
+/** Map an upstream failure to a safe, predictable error. Upstream bodies and headers are never forwarded. */
 export function mapUpstreamError(r: OagResult): { err: ApiError; status: number } {
-  // Never echo the raw upstream body: it could contain request details. Keep a short message only.
-  const msg = typeof r.body === 'object' && r.body && 'message' in r.body ? String((r.body as { message: unknown }).message).slice(0, 200) : undefined;
   if (r.status === 401 || r.status === 403)
-    return { err: { error: 'OAG rejected the subscription key, or this subscription does not include this endpoint', code: 'unauthorized', status: r.status, detail: msg }, status: 502 };
-  if (r.status === 429) return { err: { error: 'OAG rate limit reached — try again shortly', code: 'rate_limited', status: 429, detail: msg }, status: 429 };
-  if (r.status === 404) return { err: { error: 'No matching flight found', code: 'not_found', status: 404, detail: msg }, status: 404 };
-  if (r.status === 400) return { err: { error: 'OAG rejected the query parameters', code: 'bad_request', status: 400, detail: msg }, status: 400 };
-  return { err: { error: `OAG returned HTTP ${r.status}`, code: 'upstream_error', status: r.status, detail: msg }, status: 502 };
+    // 401 = bad key; 403 = key valid but subscription expired or lacks this product/operation.
+    return { err: { error: 'Flight data service authentication failed.', code: 'unauthorized', status: r.status }, status: 502 };
+  if (r.status === 429) return { err: { error: 'Flight search is temporarily limited. Please try again shortly.', code: 'rate_limited', status: 429 }, status: 429 };
+  if (r.status === 404) return { err: { error: 'No matching flights were returned for your search.', code: 'not_found', status: 404 }, status: 404 };
+  if (r.status === 400) return { err: { error: 'The flight data service rejected the search parameters.', code: 'bad_request', status: 400 }, status: 400 };
+  return { err: { error: 'The flight data service returned an error.', code: 'upstream_error', status: r.status }, status: 502 };
 }
 
 /** Structured log line (visible in Vercel runtime logs). This replaces a usage-log table. */

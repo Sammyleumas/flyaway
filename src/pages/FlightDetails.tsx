@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { ApiError, Flight, FlightPoint } from '../../shared/flight.ts';
+import { missingCoreFields, type ApiError, type Flight, type FlightPoint } from '../../shared/flight.ts';
 import { AirlineBadge } from '../components/FlightCard';
 import { Panel, StatusBadge } from '../components/States';
 import { findAirline } from '../data/airlines';
@@ -78,13 +78,14 @@ export default function FlightDetails() {
         <AirlineBadge iata={flight.carrierIata} size="lg" />
         <div className="flex-1">
           <h1 className="text-2xl font-extrabold text-white">{flightCode(flight)}</h1>
-          <p className="text-sm text-haze-300">{airline?.name ?? flight.carrierIata}{airline?.alliance ? ` · ${airline.alliance}` : ''}</p>
+          <p className="text-sm text-haze-300">{flight.carrierName ?? airline?.name ?? flight.carrierIata}{airline?.alliance ? ` · ${airline.alliance}` : ''}</p>
         </div>
         <StatusBadge status={flight.status} />
         {canSave && <button onClick={save} disabled={saved === 'saved'} className="btn-primary">{saved === 'saved' ? 'Saved ✓' : 'Save flight'}</button>}
       </div>
       {saved === 'error' && <p className="mt-2 text-sm text-rose-300">Could not save — browser storage is unavailable (private mode?).</p>}
       {saved === 'saved' && <p className="mt-2 text-right text-xs text-haze-500">Saved on this device. <Link to="/saved" className="text-aero-300">View my trips →</Link></p>}
+      {missingCoreFields(flight).length > 0 && <p className="mt-3 text-xs text-haze-500">Some flight details are currently unavailable: {missingCoreFields(flight).join(', ')}.</p>}
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <Side title="Departure" p={flight.departure} />
         <Side title="Arrival" p={flight.arrival} />

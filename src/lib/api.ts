@@ -12,7 +12,7 @@ async function get<T>(path: string, params: Record<string, string | number | und
   try {
     res = await fetch(`${path}?${q}`, { headers: { Accept: 'application/json' } });
   } catch {
-    throw new FlyawayApiError({ error: 'Network error — check your connection', code: 'upstream_unavailable' });
+    throw new FlyawayApiError({ error: "We couldn't connect to the flight data service.", code: 'upstream_unavailable' });
   }
   const type = res.headers.get('content-type') ?? '';
   if (!type.includes('application/json')) {
@@ -24,7 +24,10 @@ async function get<T>(path: string, params: Record<string, string | number | und
   return body as T;
 }
 
+/** Search flights. Route searches map from/to → origin/destination; pagination passes OAG's opaque `next` URL back as `cursor`. */
 export const searchFlights = (input: SearchInput & { cursor?: string }) =>
-  get<FlightPage>('/api/flights', input.cursor ? { cursor: input.cursor } : { ...input });
+  get<FlightPage>('/api/flights/search', input.cursor
+    ? { cursor: input.cursor }
+    : { origin: input.from, destination: input.to, date: input.date, carrier: input.carrier, flightNumber: input.flightNumber, limit: input.limit });
 export const getFlight = (date: string, key: string) =>
   get<{ flight: Flight; fetchedAt: string }>('/api/flight', { date, key });

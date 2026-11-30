@@ -32,6 +32,8 @@ export interface Flight {
   departureDate?: string;
   carrierIata?: string;
   carrierIcao?: string;
+  /** Only set when OAG itself supplies a carrier name. */
+  carrierName?: string;
   flightNumber?: string;
   departure: FlightPoint;
   arrival: FlightPoint;
@@ -67,8 +69,10 @@ export interface ApiError {
     | 'rate_limited'
     | 'upstream_error'
     | 'upstream_unavailable'
+    | 'timeout'
     | 'invalid_response'
     | 'not_found';
+  /** Upstream HTTP status (number only — upstream bodies are never forwarded). */
   status?: number;
   detail?: string;
 }
@@ -97,10 +101,13 @@ export interface SearchInput {
 
 export function validateSearch(input: SearchInput): string | null {
   const { from, to, date, carrier, flightNumber } = input;
-  if (!date || !isValidDate(date)) return 'date must be a valid YYYY-MM-DD date';
+  if (!date) return 'date is required (YYYY-MM-DD)';
+  if (!isValidDate(date)) return 'date must be a valid YYYY-MM-DD date';
   const byRoute = from || to;
   const byFlight = carrier || flightNumber;
-  if (!byRoute && !byFlight) return 'Provide an origin/destination or a carrier and flight number';
+  if (!byRoute && !byFlight) return 'Provide an origin and destination, or a carrier and flight number';
+  if (byRoute && !byFlight && !from) return 'origin is required (3-letter IATA airport code)';
+  if (byRoute && !byFlight && !to) return 'destination is required (3-letter IATA airport code)';
   if (from && !IATA_AIRPORT.test(from)) return 'from must be a 3-letter IATA airport code';
   if (to && !IATA_AIRPORT.test(to)) return 'to must be a 3-letter IATA airport code';
   if (from && to && from === to) return 'Origin and destination must differ';
@@ -246,6 +253,7 @@ export function normalizeFlight(rec: Json): Flight | null {
     departureDate,
     carrierIata,
     carrierIcao: str(rec, 'carrier.icao', 'carrier.icaoCode'),
+    carrierName: str(rec, 'carrier.name', 'carrierName'),
     flightNumber,
     departure,
     arrival,
@@ -278,4 +286,23 @@ export function normalizePage(body: Json, fetchedAt = new Date().toISOString()):
     source: 'oag',
     fetchedAt,
   };
+}
+
+/** Core display fields that are absent from this record (used to show an "unavailable" notice, never to fill gaps). */
+export function missingCoreFields(f: Flight): string[] {
+  const missing: string[] = [];
+  if (!f.carrierIata) missing.push('airline');
+  if (!f.flightNumber) missing.push('flight number');
+  if (!f.departure.iata) missing.push('departure airport');
+  if (!f.arrival.iata) missing.push('arrival airport');
+  if (!f.departure.times.scheduled) missing.push('departure time');
+  if (!f.arrival.times.scheduled) missing.push('arrival time');
+  if (f.durationMinutes == null) missing.push('duration');
+  if (!f.aircraftIata && !f.aircraftIcao) missing.push('aircraft');
+  return missing;
+}
+
+/** Stable identity for de-duplicating results across pages. */
+export function flightIdentity(f: Flight): string {
+  return f.key ?? `${f.carrierIata}|${f.flightNumber}|${f.departure.iata}|${f.departure.times.scheduled}|${f.arrival.iata}`;
 }
