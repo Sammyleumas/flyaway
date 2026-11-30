@@ -1,3 +1,4 @@
-// GET /api/flights/status?date=YYYY-MM-DD&key=<ScheduleInstanceKey> — manual refresh (short cache).
+// /api/flights/status — wrapped with request telemetry (correlation id, timing, redacted structured log).
 import { statusHandler } from '../../server/handlers.ts';
-export const GET = (req: Request) => statusHandler(req);
+import { withTelemetry } from '../../server/telemetry.ts';
+export const GET = withTelemetry({ provider: 'oag', route: '/api/flights/status', kind: 'flight-details' }, (req) => statusHandler(req));

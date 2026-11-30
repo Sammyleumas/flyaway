@@ -1,3 +1,4 @@
-// GET /api/flights/search — FLYAWAY flight search (proxies OAG Flight Info API v2; key stays server-side).
+// /api/flights/search — wrapped with request telemetry (correlation id, timing, redacted structured log).
 import { searchHandler } from '../../server/handlers.ts';
-export const GET = (req: Request) => searchHandler(req);
+import { withTelemetry } from '../../server/telemetry.ts';
+export const GET = withTelemetry({ provider: 'oag', route: '/api/flights/search', kind: 'flight-search' }, (req) => searchHandler(req));

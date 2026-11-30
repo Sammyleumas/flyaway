@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, Link } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Panel } from './components/States';
 import Landing from './pages/Landing';
 import FlightSearch from './pages/FlightSearch';
@@ -20,12 +21,15 @@ const PriceAlerts = lazy(() => import('./pages/me/PriceAlerts'));
 const Notifications = lazy(() => import('./pages/me/Notifications'));
 const MeSettings = lazy(() => import('./pages/me/Settings'));
 const Account = lazy(() => import('./pages/me/Account'));
+const AdminApp = lazy(() => import('./pages/admin/AdminApp'));
 const wait = (el: ReactNode) => <Suspense fallback={<div className="p-10 text-sm text-haze-400">Loading…</div>}>{el}</Suspense>;
 
 export default function App() {
   return (
       <BrowserRouter>
         <Routes>
+          {/* Admin has its own shell; every admin API call is authorized server-side. */}
+          <Route path="admin/*" element={<ErrorBoundary area="admin">{wait(<AdminApp />)}</ErrorBoundary>} />
           <Route element={<Layout />}>
             <Route index element={<Landing />} />
             <Route path="flights" element={<FlightSearch />} />

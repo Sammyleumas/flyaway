@@ -131,3 +131,27 @@ No identity provider is configured, so FLYAWAY runs in **guest mode**. The sign-
 - **Notifications:** in-app centre with an unread badge, mark read, mark all read and delete. Browser notifications ask for permission only when you enable the toggle, and denial is handled. Email isn't available because no account or email provider is configured.
 - **Scheduled monitoring** (`server/monitor/*`, `GET /api/cron/price-alerts`): the service is implemented and tested against an `AlertStore` interface, protected by `CRON_SECRET`. **No store ships with FLYAWAY**, so the endpoint returns `501 not_configured`. To enable cross-device or background alerts, add one small key-value store (e.g. Upstash Redis via the Vercel Marketplace) plus accounts, implement `AlertStore`, and add a `crons` entry to `vercel.json`.
 - **Currency:** fares are always shown in Ignav's currency. The preferred currency is the default for new alerts only, because no verified exchange-rate provider is configured.
+
+## Phase 8 — admin dashboard, analytics & API monitoring
+- **Access** (`server/admin/auth.ts`): admin API routes (`/api/admin/overview|errors|activity|config|probe`) require `Authorization: Bearer $ADMIN_API_TOKEN`.
+  - The token is checked server-side with a constant-time comparison, and failed attempts are rate-limited (5/min).
+  - Unset or short token: admin returns 404. Vercel production: refused unless `ADMIN_ALLOW_PRODUCTION=true`.
+  - The `/admin` UI keeps the token in memory only, never in localStorage or sessionStorage.
+  - **This is an operator token, not user authentication.** Before using admin in production, connect a real identity provider and require an admin role server-side.
+- **Request monitoring** (`server/telemetry.ts`): every API route is wrapped by `withTelemetry`, which adds an `X-Correlation-Id` header and records one event per request:
+  - recorded: provider, route, status, duration, error category, cache, source (user, alert-check, saved-check, probe, cron), aggregate search attributes and result counts
+  - not recorded: IPs, names, emails, passenger details, keys or headers
+  - events are redacted, written as JSON to the runtime log (Vercel → Logs) and kept in a bounded in-memory buffer
+  - frontend errors are captured by an error boundary and global handlers, then sent to `POST /api/telemetry` (sanitised, rate-limited)
+- **Dashboards** (`/admin/overview|analytics|api-monitoring|activity|alerts|settings`): built only from recorded events. Every page shows the instance ID and when collection started.
+  - **The in-memory buffer is per serverless instance and resets when the instance is recycled. It is not historical analytics.**
+  - Anything not measurable shows "Data not available": registered users, guest sessions, saved flights, active alerts.
+- **Provider status** comes from real request outcomes:
+  - **Not configured:** the provider's env var is missing.
+  - **Unknown:** no requests have been recorded yet.
+  - **Unavailable:** the last 5 requests all failed with network, auth or timeout errors.
+  - **Degraded:** more than 20% of recent requests errored, or the average response time is over 5 s.
+  - **Operational:** none of the above.
+  - Cache hits, invalid requests and "not found" answers don't count against a provider.
+  - Optional controlled test requests run only when an admin clicks: OpenSky small bbox (~1 credit), Ignav airport search (may be billed), OAG flight lookup (counts against quota). They're refused in tracking demo mode.
+- **Durable analytics need infrastructure FLYAWAY doesn't include.** Smallest options: a Vercel log drain into a log or observability service, or a small KV store (e.g. Upstash Redis) receiving the same events. Neither has been added.

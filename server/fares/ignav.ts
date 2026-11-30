@@ -3,9 +3,13 @@ import type { FareQuery } from '../../shared/fares.ts';
 
 const BASE = 'https://ignav.com/api';
 
+export type FareErrorCode = 'not_configured' | 'unauthorized' | 'billing' | 'bad_request' | 'not_found' | 'unavailable' | 'rate_limited' | 'timeout' | 'upstream_unavailable' | 'upstream_error' | 'invalid_response';
+// Explicit fields (no TS parameter properties) so the module also runs under Node's type-stripping loader.
 export class FareError extends Error {
-  constructor(public code: 'not_configured' | 'unauthorized' | 'billing' | 'bad_request' | 'not_found' | 'unavailable' | 'rate_limited' | 'timeout' | 'upstream_unavailable' | 'upstream_error' | 'invalid_response',
-    public status?: number, public retryAfter?: string, public field?: string) { super(code); }
+  code: FareErrorCode; status?: number; retryAfter?: string; field?: string;
+  constructor(code: FareErrorCode, status?: number, retryAfter?: string, field?: string) {
+    super(code); this.code = code; this.status = status; this.retryAfter = retryAfter; this.field = field;
+  }
 }
 
 async function call(path: string, body: unknown, fetchImpl: typeof fetch = fetch): Promise<unknown> {

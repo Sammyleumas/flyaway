@@ -14,7 +14,11 @@ export interface TrackingProvider {
   track?(icao24: string, fetchImpl?: typeof fetch): Promise<TrackPoint[]>;
 }
 
+export type ProviderErrorCode = 'unauthorized' | 'rate_limited' | 'timeout' | 'upstream_unavailable' | 'upstream_error' | 'invalid_response' | 'not_found' | 'not_configured';
+// Explicit fields (no TS parameter properties) so the module also runs under Node's type-stripping loader.
 export class ProviderError extends Error {
-  constructor(public code: 'unauthorized' | 'rate_limited' | 'timeout' | 'upstream_unavailable' | 'upstream_error' | 'invalid_response' | 'not_found' | 'not_configured',
-    public retryAfter?: string, public upstreamStatus?: number) { super(code); }
+  code: ProviderErrorCode; retryAfter?: string; upstreamStatus?: number;
+  constructor(code: ProviderErrorCode, retryAfter?: string, upstreamStatus?: number) {
+    super(code); this.code = code; this.retryAfter = retryAfter; this.upstreamStatus = upstreamStatus;
+  }
 }

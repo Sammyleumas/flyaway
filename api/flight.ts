@@ -1,3 +1,4 @@
-// Legacy alias of /api/flights/details.
+// /api/flight — wrapped with request telemetry (correlation id, timing, redacted structured log).
 import { detailHandler } from '../server/handlers.ts';
-export const GET = (req: Request) => detailHandler(req);
+import { withTelemetry } from '../server/telemetry.ts';
+export const GET = withTelemetry({ provider: 'oag', route: '/api/flight', kind: 'flight-details' }, (req) => detailHandler(req));

@@ -1,3 +1,4 @@
-// Legacy alias of /api/flights/search (kept so existing links and clients keep working).
+// /api/flights — wrapped with request telemetry (correlation id, timing, redacted structured log).
 import { searchHandler } from '../server/handlers.ts';
-export const GET = (req: Request) => searchHandler(req);
+import { withTelemetry } from '../server/telemetry.ts';
+export const GET = withTelemetry({ provider: 'oag', route: '/api/flights', kind: 'flight-search' }, (req) => searchHandler(req));

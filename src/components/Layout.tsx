@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Logo } from './Logo';
 import { useNotifications } from '../lib/userData';
 import { useBackgroundMonitor } from '../hooks/useBackgroundMonitor';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const NAV = [
   { to: '/flights', label: 'Search Flights' },
@@ -17,6 +18,10 @@ export function Layout() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useBackgroundMonitor();
+  const [maintenance, setMaintenance] = useState<string | null>(null);
+  useEffect(() => {
+    fetch('/api/config').then((r) => (r.ok ? r.json() : null)).then((c) => { if (c?.maintenanceMode) setMaintenance(c.maintenanceMessage ?? 'FLYAWAY is undergoing maintenance. Some features may be unavailable.'); }).catch(() => {});
+  }, []);
   const unread = useNotifications().filter((n) => !n.readAt).length;
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
 
@@ -56,7 +61,8 @@ export function Layout() {
           </nav>
         )}
       </header>
-      <main className="flex-1"><Outlet /></main>
+      {maintenance && <div role="status" className="bg-amber-400 px-4 py-2 text-center text-xs font-semibold text-navy-950">{maintenance}</div>}
+      <main className="flex-1"><ErrorBoundary key={loc.pathname} area={loc.pathname}><Outlet /></ErrorBoundary></main>
       {!loc.pathname.startsWith('/live') && <footer className="theme-dark border-t border-white/[0.06] bg-navy-950 text-haze-200">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-10 text-sm text-haze-400 sm:px-6 md:flex-row md:items-center md:justify-between">
           <Logo />
