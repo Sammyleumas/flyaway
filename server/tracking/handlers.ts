@@ -13,8 +13,14 @@ import { ProviderError, type TrackingProvider } from './types.ts';
 
 const MAX_AIRCRAFT = 3000;
 
+/** Real data in production, always: demo mode is refused on Vercel production deployments. */
 export function activeProvider(): TrackingProvider {
-  return process.env.TRACKING_PROVIDER === 'demo' ? demoProvider : openSky;
+  const wantsDemo = process.env.TRACKING_PROVIDER === 'demo';
+  if (wantsDemo && process.env.VERCEL_ENV === 'production') {
+    console.warn(JSON.stringify({ evt: 'tracking_demo_refused', reason: 'TRACKING_PROVIDER=demo is ignored in production' }));
+    return openSky;
+  }
+  return wantsDemo ? demoProvider : openSky;
 }
 /** Positions are cached briefly; OpenSky anonymous resolution is ~10 s, so shorter adds cost without new data. */
 const ttlMs = () => Math.min(Math.max(Number(process.env.TRACKING_CACHE_SECONDS ?? 10), 0), 60) * 1000;

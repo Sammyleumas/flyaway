@@ -174,6 +174,15 @@ describe('/api/tracking/track', () => {
 });
 
 describe('demo provider', () => {
+  it('is refused in Vercel production — real provider is used instead', async () => {
+    process.env.TRACKING_PROVIDER = 'demo'; process.env.VERCEL_ENV = 'production';
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = resp([SV()]);
+    const b = await (await aircraftHandler(R('/api/tracking/aircraft'), f)).json();
+    expect(f).toHaveBeenCalled();
+    expect(b.provider).toMatchObject({ name: 'OpenSky Network', demo: false });
+    delete process.env.VERCEL_ENV;
+  });
   it('is used only when TRACKING_PROVIDER=demo and is flagged everywhere', async () => {
     process.env.TRACKING_PROVIDER = 'demo';
     const f = resp([]);
