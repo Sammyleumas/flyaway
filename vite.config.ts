@@ -9,7 +9,8 @@ import react from '@vitejs/plugin-react';
 function localApi(): Plugin {
   const routes: Record<string, string> = { '/api/flights/search': 'searchHandler', '/api/flights': 'searchHandler', '/api/flights/details': 'detailHandler', '/api/flights/status': 'statusHandler', '/api/flight': 'detailHandler',
     '/api/tracking/aircraft': 'aircraftHandler', '/api/tracking/flight': 'flightHandler', '/api/tracking/track': 'trackHandler',
-    '/api/fares/search': 'fareSearchHandler', '/api/fares/booking-links': 'bookingLinksHandler' };
+    '/api/fares/search': 'fareSearchHandler', '/api/fares/booking-links': 'bookingLinksHandler',
+    '/api/fares/one-way': 'oneWayHandler', '/api/fares/round-trip': 'roundTripHandler', '/api/fares/price-details': 'priceDetailsHandler', '/api/airports': 'airportsHandler' };
   type Srv = { middlewares: { use: (fn: (req: import('http').IncomingMessage, res: import('http').ServerResponse, next: () => void) => void) => unknown } };
   // Must return void: a returned function would be treated by Vite as a post-middleware hook.
   const mount = (server: Srv): void => {

@@ -98,3 +98,22 @@ With `OAG_API_KEY` set, run `npm run dev` and open
 - **Errors:** Ignav 400/401/402/403/404/424/429 are mapped to fixed messages, and provider bodies are never forwarded.
 - **Prices:** shown only as returned. An itinerary without a price says "Price unavailable", and the booking site confirms the final price. Booking links must be `https`.
 - **Schema:** taken from Ignav's published skill docs, because ignav.com wasn't reachable during development. Price and time parsing is defensive; verify it against the first live response.
+
+## Phase 6 — fare search & comparison (Ignav)
+| FLYAWAY route | Ignav endpoint |
+|---|---|
+| `GET /api/fares/one-way` | `POST /api/fares/one-way` |
+| `GET /api/fares/round-trip` | `POST /api/fares/round-trip` |
+| `GET /api/fares/search` | either, depending on whether `return` is set |
+| `GET /api/fares/price-details?id=` | `POST /api/fares/booking-links` (re-confirms the itinerary; 404 = expired) |
+| `GET /api/airports?q=` | `GET /api/airports` (autocomplete fallback after the bundled directory) |
+
+FLYAWAY names fares routes `/api/fares/*` because `/api/flights/*` already serves OAG schedules.
+
+- **Passengers:** `adults`, `children`, `infantsInSeat`, `infantsOnLap` (max 9; lap infants ≤ adults). Cabin is `economy`, `premium_economy`, `business` or `first`.
+- **Prices:** shown with Ignav's `price.status` (verified or unverified) in the provider's currency, never converted. Zero-amount placeholders are dropped. Bags appear only when Ignav sends `bags`. Fare breakdown, fare rules and validity aren't in Ignav's documented response, so they show "Not provided".
+- **Booking:** links must be `https` with a public hostname and are kept verbatim, provider parameters included. A dialog says you're leaving FLYAWAY before the link opens in a new tab (`noopener noreferrer`). Grouped booking options are shown as separate bookings.
+- **Comparison:**
+  - Sorts: Recommended (60% price, 30% duration, 10% stops, within the returned set), Cheapest, Fastest, Earliest and Latest departure.
+  - Filters: stops, max price, airlines, departure and arrival time, and cabin. Each filter appears only when the returned data supports it.
+- **Preferences:** the last airports, cabin and passenger mix are remembered in localStorage. No credentials or personal data are stored.

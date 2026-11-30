@@ -154,12 +154,13 @@ export default function FlightResults() {
   const v: SearchValues = {
     from: (p.get('from') ?? '').toUpperCase(), to: (p.get('to') ?? '').toUpperCase(), date: p.get('date') ?? '',
     trip: p.get('trip') === 'return' ? 'return' : 'oneway', ret: p.get('ret') ?? '', pax: Number(p.get('pax') ?? 1) || 1, cabin: p.get('cabin') ?? 'economy',
+    children: Number(p.get('children') ?? 0) || 0, infSeat: Number(p.get('infSeat') ?? 0) || 0, infLap: Number(p.get('infLap') ?? 0) || 0,
   };
   const valid = /^[A-Z]{3}$/.test(v.from) && /^[A-Z]{3}$/.test(v.to) && /^\d{4}-\d{2}-\d{2}$/.test(v.date);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <SearchForm compact initial={v} key={[v.from, v.to, v.date, v.ret, v.trip, v.pax, v.cabin].join('|')} />
+      <SearchForm compact initial={v} key={[v.from, v.to, v.date, v.ret, v.trip, v.pax, v.children, v.infSeat, v.infLap, v.cabin].join('|')} />
       {!valid ? <div className="mt-10"><Panel icon="info" title="Start a search">Choose departure and arrival airports and a date.</Panel></div> : (
         <>
           <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
@@ -181,7 +182,8 @@ export default function FlightResults() {
           </div>
           <div className="mt-6">
             {tab === 'prices' ? (
-              <FareResults origin={v.from} destination={v.to} date={v.date} ret={v.trip === 'return' ? v.ret || undefined : undefined} adults={v.pax} cabin={v.cabin} />
+              <FareResults origin={v.from} destination={v.to} date={v.date} ret={v.trip === 'return' ? v.ret || undefined : undefined}
+                adults={v.pax} children={v.children} infantsInSeat={v.infSeat} infantsOnLap={v.infLap} cabin={v.cabin} />
             ) : (
               <div className="space-y-16">
                 <p className="rounded-xl border border-white/[0.08] bg-night-900 px-4 py-3 text-xs text-haze-400">Scheduled flights and operational status from OAG. Schedules don't indicate seat availability; see Prices &amp; booking for fares.</p>

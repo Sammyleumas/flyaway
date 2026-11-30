@@ -34,13 +34,35 @@ export function fareRequestBody(q: FareQuery) {
   return {
     origin: q.origin, destination: q.destination, departure_date: q.departureDate,
     ...(q.returnDate ? { return_date: q.returnDate } : {}),
-    adults: q.adults, cabin_class: q.cabinClass,
+    adults: q.adults,
+    ...(q.children ? { children: q.children } : {}),
+    ...(q.infantsInSeat ? { infants_in_seat: q.infantsInSeat } : {}),
+    ...(q.infantsOnLap ? { infants_on_lap: q.infantsOnLap } : {}),
+    cabin_class: q.cabinClass,
     ...(q.maxStops !== undefined ? { max_stops: q.maxStops } : {}),
     ...(q.market ? { market: q.market } : {}),
   };
 }
 
+async function getJson(path: string, params: URLSearchParams, fetchImpl: typeof fetch = fetch): Promise<unknown> {
+  const key = process.env.IGNAV_API_KEY;
+  if (!key) throw new FareError('not_configured');
+  let res: Response;
+  try {
+    res = await fetchImpl(`${BASE}${path}?${params}`, { headers: { 'X-Api-Key': key, Accept: 'application/json' }, signal: AbortSignal.timeout(Number(process.env.FARES_TIMEOUT_MS ?? 25_000)) });
+  } catch (e) {
+    const t = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    throw new FareError(t ? 'timeout' : 'upstream_unavailable');
+  }
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new FareError(({ 400: 'bad_request', 401: 'unauthorized', 402: 'billing', 403: 'unauthorized', 429: 'rate_limited' } as Record<number, FareError['code']>)[res.status] ?? 'upstream_error', res.status);
+  if (json === null) throw new FareError('invalid_response');
+  return json;
+}
+
 export const ignav = {
+  /** GET /api/airports?q=&limit= → [{code, name, city, country}] */
+  airports: (q: string, limit: number, f?: typeof fetch) => getJson('/airports', new URLSearchParams({ q, limit: String(limit) }), f),
   searchFares: (q: FareQuery, f?: typeof fetch) => call(q.returnDate ? '/fares/round-trip' : '/fares/one-way', fareRequestBody(q), f),
   bookingLinks: (id: string, f?: typeof fetch) => call('/fares/booking-links', { ignav_id: id }, f),
 };

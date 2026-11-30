@@ -1,6 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { findAirport, searchAirports, type Airport } from '../data/airports';
 
+interface RemoteAirport { code: string; name: string | null; city: string | null; country: string | null }
+/** Ignav airport search via /api/airports — used only when the bundled directory has few matches. */
+function useRemoteAirports(q: string, enabled: boolean) {
+  const [list, setList] = useState<RemoteAirport[]>([]);
+  useEffect(() => {
+    if (!enabled || q.trim().length < 3) { setList([]); return; }
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/airports?q=${encodeURIComponent(q.trim())}`, { signal: ac.signal })
+        .then((r) => (r.ok ? r.json() : { airports: [] }))
+        .then((b: { airports?: RemoteAirport[] }) => setList(Array.isArray(b.airports) ? b.airports : []))
+        .catch(() => setList([]));
+    }, 300);
+    return () => { clearTimeout(t); ac.abort(); };
+  }, [q, enabled]);
+  return list;
+}
+
 interface Props { label: string; value: string; onChange: (iata: string) => void; placeholder?: string; icon?: 'dep' | 'arr' }
 
 export function AirportInput({ label, value, onChange, placeholder, icon = 'dep' }: Props) {
@@ -22,7 +40,10 @@ export function AirportInput({ label, value, onChange, placeholder, icon = 'dep'
     return () => document.removeEventListener('mousedown', close);
   }, []);
 
-  const results = open ? searchAirports(text) : [];
+  const local = open ? searchAirports(text) : [];
+  const remote = useRemoteAirports(text, open && local.length < 3 && !/\(([A-Z]{3})\)$/.test(text));
+  const results: Airport[] = [...local, ...remote.filter((r) => !local.some((l) => l.iata === r.code)).slice(0, 7 - local.length)
+    .map((r) => findAirport(r.code) ?? { iata: r.code, icao: '', name: r.name ?? r.code, city: r.city ?? r.name ?? r.code, country: r.country ?? '', tz: '', lat: 0, lon: 0 })];
   const choose = (a: Airport) => { onChange(a.iata); setText(`${a.city} (${a.iata})`); setOpen(false); };
 
   return (

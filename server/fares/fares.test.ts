@@ -26,7 +26,7 @@ describe('fare search', () => {
     expect(init.headers).toMatchObject({ 'X-Api-Key': 'ignav_test_key', 'Content-Type': 'application/json' });
     expect(JSON.parse(init.body as string)).toEqual({ origin: 'LOS', destination: 'LHR', departure_date: '2099-12-14', adults: 2, cabin_class: 'business', max_stops: 0 });
     const b = await r.json();
-    expect(b.offers[0]).toMatchObject({ id: 'abcdef1234', price: { amount: 812.4, currency: 'USD' }, carriers: ['ZZ'], outbound: { stops: 0, durationMinutes: 395 } });
+    expect(b.offers[0]).toMatchObject({ id: 'abcdef1234', price: { amount: 812.4, currency: 'USD', status: null }, carriers: ['ZZ'], outbound: { stops: 0, durationMinutes: 395 } });
     expect(b.offers[0].outbound.segments[0]).toMatchObject({ flightNumber: '9001', departureLocal: '2026-12-14T22:35', aircraft: 'Boeing 787-9' });
     expect(JSON.stringify(b)).not.toContain('ignav_test_key');
   });
@@ -93,7 +93,7 @@ describe('booking links', () => {
     const r = await bookingLinksHandler(new Request('https://x/api/fares/booking-links?id=abcdef1234'), f);
     expect(JSON.parse(((f as M).mock.calls[0][1] as RequestInit).body as string)).toEqual({ ignav_id: 'abcdef1234' });
     const b = await r.json();
-    expect(b.links).toEqual([{ provider: 'ZZ Air', providerType: 'airline', fareName: 'Basic', price: { amount: 812, currency: 'USD' }, url: 'https://book.example/zz?x=1' }]);
+    expect(b.links).toEqual([{ provider: 'ZZ Air', providerType: 'airline', fareName: 'Basic', price: { amount: 812, currency: 'USD', status: null }, url: 'https://book.example/zz?x=1', group: 0 }]);
   });
   it('validates the id and maps unknown fares to 404', async () => {
     expect((await bookingLinksHandler(new Request('https://x/api/fares/booking-links?id=../x'))).status).toBe(400);
@@ -103,12 +103,89 @@ describe('booking links', () => {
 
 describe('fare helpers', () => {
   it('price parsing tolerates shapes but never fabricates', () => {
-    expect(parsePrice({ amount: '120.5', currency: 'EUR' })).toEqual({ amount: 120.5, currency: 'EUR' });
-    expect(parsePrice(99, 'USD')).toEqual({ amount: 99, currency: 'USD' });
+    expect(parsePrice({ amount: '120.5', currency: 'EUR', status: 'verified' })).toEqual({ amount: 120.5, currency: 'EUR', status: 'verified' });
+    expect(parsePrice(99, 'USD')).toEqual({ amount: 99, currency: 'USD', status: null });
     expect(parsePrice({ currency: 'USD' })).toBeNull();
     expect(parsePrice({ amount: -3 })).toBeNull();
   });
   it('query defaults', () => {
-    expect(parseFareQuery(new URLSearchParams(Q))).toEqual({ origin: 'LOS', destination: 'LHR', departureDate: '2099-12-14', adults: 1, cabinClass: 'economy' });
+    expect(parseFareQuery(new URLSearchParams(Q))).toEqual({ origin: 'LOS', destination: 'LHR', departureDate: '2099-12-14', adults: 1, children: 0, infantsInSeat: 0, infantsOnLap: 0, cabinClass: 'economy' });
+  });
+});
+
+// ---------------- Phase 6 scenarios (mocked Ignav; synthetic fictional carriers) ----------------
+import { oneWayHandler, roundTripHandler, priceDetailsHandler, airportsHandler } from './handlers.ts';
+import { isSafeBookingUrl, layovers, legMinutes, normalizeFares } from '../../shared/fares.ts';
+
+describe('Phase 6', () => {
+  it('1+3. one-way LOS→LHR via /api/fares/one-way (rejects a return date)', async () => {
+    const f = mock({ itineraries: [IT('ow00000001', 500)] });
+    expect((await oneWayHandler(R(Q), f)).status).toBe(200);
+    expect((f as M).mock.calls[0][0]).toBe('https://ignav.com/api/fares/one-way');
+    expect((await oneWayHandler(R(`${Q}&return=2099-12-20`), mock({}))).status).toBe(400);
+  });
+  it('2+4. round trip LHR→LOS via /api/fares/round-trip (requires return)', async () => {
+    const f = mock({ itineraries: [] });
+    const r = await roundTripHandler(R('origin=LHR&destination=LOS&date=2099-12-14&return=2099-12-28'), f);
+    expect(r.status).toBe(200);
+    expect(JSON.parse(((f as M).mock.calls[0][1] as RequestInit).body as string)).toMatchObject({ origin: 'LHR', destination: 'LOS', return_date: '2099-12-28' });
+    expect((await roundTripHandler(R('origin=LHR&destination=LOS&date=2099-12-14'), mock({}))).status).toBe(400);
+  });
+  it('5+6. multiple passengers and business class map to documented fields', async () => {
+    const f = mock({ itineraries: [] });
+    await fareSearchHandler(R(`${Q}&adults=2&children=1&infantsInSeat=1&infantsOnLap=1&cabin=business`), f);
+    expect(JSON.parse(((f as M).mock.calls[0][1] as RequestInit).body as string)).toMatchObject({ adults: 2, children: 1, infants_in_seat: 1, infants_on_lap: 1, cabin_class: 'business' });
+  });
+  it('passenger validation: total ≤ 9, lap infants ≤ adults', async () => {
+    expect((await (await fareSearchHandler(R(`${Q}&adults=5&children=5`), mock({}))).json()).error).toMatch(/maximum of 9/);
+    expect((await (await fareSearchHandler(R(`${Q}&adults=1&infantsOnLap=2`), mock({}))).json()).error).toMatch(/lap infant/);
+  });
+  it('11. no results → empty offers (no padding)', async () => {
+    const b = await (await fareSearchHandler(R(Q), mock({ itineraries: [] }))).json();
+    expect(b.offers).toEqual([]);
+  });
+  it('price status, bags and placeholder itineraries', () => {
+    const r = normalizeFares({ itineraries: [
+      IT('vv00000001', 640, { price: { amount: 640, currency: 'GBP', status: 'verified' }, bags: { carry_on: 1, checked: 0 } }),
+      { ignav_id: 'ph00000001', price: { amount: 0, currency: 'USD', status: 'unverified' }, outbound: { segments: [] } },
+    ] }, { origin: 'LOS', destination: 'LHR', departureDate: '2099-12-14', adults: 1, children: 0, infantsInSeat: 0, infantsOnLap: 0, cabinClass: 'economy' });
+    expect(r.offers).toHaveLength(1);
+    expect(r.offers[0].price).toEqual({ amount: 640, currency: 'GBP', status: 'verified' }); // provider currency kept
+    expect(r.offers[0].bags).toEqual({ carryOn: 1, checked: 0 });
+    expect(r.discarded).toBe(1);
+  });
+  it('layovers and total duration from provider UTC times', () => {
+    const leg = { durationMinutes: null, stops: 1, segments: [
+      { ...{ carrier: 'ZY', flightNumber: '1', from: 'LOS', to: 'CMN', departureLocal: null, arrivalLocal: null, durationMinutes: 270, aircraft: null }, departureUtc: '2099-12-14T07:10Z', arrivalUtc: '2099-12-14T11:40Z' },
+      { ...{ carrier: 'ZY', flightNumber: '2', from: 'CMN', to: 'LHR', departureLocal: null, arrivalLocal: null, durationMinutes: 220, aircraft: null }, departureUtc: '2099-12-14T15:30Z', arrivalUtc: '2099-12-14T19:10Z' },
+    ] };
+    expect(layovers(leg)).toEqual([{ at: 'CMN', minutes: 230, changesAirport: false }]);
+    expect(legMinutes(leg)).toBe(720);
+  });
+  it('16. expired fare offer → 404 from price-details', async () => {
+    const r = await priceDetailsHandler(new Request('https://x/api/fares/price-details?id=expired0001'), mock({ error: { code: 'not_found' } }, 404));
+    expect(r.status).toBe(404);
+    expect((await r.json()).error).toMatch(/no longer available/);
+  });
+  it('price-details returns the re-confirmed itinerary and booking groups', async () => {
+    const f = mock({ itinerary: IT('pd00000001', 777), booking_options: [
+      { links: [{ provider_name: 'ZZ Air', url: 'https://zz.example/a' }] }, { links: [{ provider_name: 'ZW Air', url: 'https://zw.example/b' }] }] });
+    const b = await (await priceDetailsHandler(new Request('https://x/api/fares/price-details?id=pd00000001'), f)).json();
+    expect(b.itinerary).toMatchObject({ id: 'pd00000001', price: { amount: 777 } });
+    expect(b.groups).toBe(2);
+  });
+  it('17. booking URL validation', () => {
+    for (const ok of ['https://www.example-airline.com/book?fare=X&pax=1', 'https://a.b.co/x#y']) expect(isSafeBookingUrl(ok)).toBe(true);
+    for (const bad of ['http://example.com', 'javascript:alert(1)', 'https://user:pw@example.com', 'https://localhost/x', 'https://10.0.0.1/x', 'data:text/html,hi', 'not a url', 'https://intranet/x'])
+      expect(isSafeBookingUrl(bad)).toBe(false);
+  });
+  it('airport search proxies Ignav GET /api/airports with X-Api-Key and validates input', async () => {
+    const f = mock([{ code: 'LOS', name: 'Murtala Muhammed International Airport', city: 'Lagos', country: 'Nigeria' }, { code: 'x1' }]);
+    const r = await airportsHandler(new Request('https://x/api/airports?q=lagos'), f);
+    const [url, init] = (f as M).mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://ignav.com/api/airports?q=lagos&limit=8');
+    expect(init.headers).toMatchObject({ 'X-Api-Key': 'ignav_test_key' });
+    expect((await r.json()).airports).toEqual([{ code: 'LOS', name: 'Murtala Muhammed International Airport', city: 'Lagos', country: 'Nigeria' }]);
+    expect((await airportsHandler(new Request('https://x/api/airports?q=a'))).status).toBe(400);
   });
 });

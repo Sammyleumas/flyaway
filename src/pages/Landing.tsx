@@ -45,8 +45,8 @@ export default function Landing() {
         <div className="relative mx-auto max-w-7xl px-4 pb-14 pt-14 sm:px-6 sm:pt-20">
           <div className="max-w-2xl animate-rise">
             <h1 className="text-5xl font-extrabold tracking-tight text-white sm:text-6xl">Flyaway</h1>
-            <p className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">Explore. Track. Fly.</p>
-            <p className="mt-4 max-w-md text-lg text-haze-200">Your complete flight companion for a smarter travel experience.</p>
+            <p className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">Your World, Your Flight, Your Way.</p>
+            <p className="mt-4 max-w-md text-lg text-haze-200">Compare fares, follow schedules and track flights — all in one place.</p>
           </div>
           <div className="theme-light mt-10 max-w-5xl rounded-3xl"><SearchForm initial={{ from: 'LOS', to: 'LHR' }} /></div>
           <ul className="mt-10 grid max-w-4xl grid-cols-2 gap-6 text-center text-sm font-semibold text-white sm:grid-cols-4">

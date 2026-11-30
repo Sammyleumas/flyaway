@@ -6,7 +6,8 @@ export interface SavedFlight {
   from: string; to: string; scheduledDeparture?: string; scheduledArrival?: string; savedAt: string;
 }
 export interface LocalAlert { id: string; from: string; to: string; date?: string; targetPrice?: number; currency: string; createdAt: string }
-export interface Prefs { homeAirport?: string; cabin?: string }
+/** Non-sensitive search preferences only. */
+export interface Prefs { homeAirport?: string; cabin?: string; lastFrom?: string; lastTo?: string; adults?: number; children?: number; infSeat?: number; infLap?: number }
 
 function read<T>(k: string, fallback: T): T {
   try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; }

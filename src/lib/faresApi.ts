@@ -3,7 +3,7 @@ import { FlyawayApiError } from './api';
 
 async function get<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
   const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v));
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '' && v !== 0) q.set(k, String(v));
   let res: Response;
   try { res = await fetch(`${path}?${q}`, { headers: { Accept: 'application/json' } }); }
   catch { throw new FlyawayApiError({ error: "We couldn't connect to the fare service.", code: 'upstream_unavailable' }); }
@@ -14,6 +14,17 @@ async function get<T>(path: string, params: Record<string, string | number | und
   return body as T;
 }
 
-export const searchFares = (p: { origin: string; destination: string; date: string; ret?: string; adults: number; cabin: string; maxStops?: number }) =>
-  get<FareSearchResponse>('/api/fares/search', { origin: p.origin, destination: p.destination, date: p.date, return: p.ret, adults: p.adults, cabin: p.cabin, maxStops: p.maxStops });
-export const getBookingLinks = (id: string) => get<BookingLinksResponse>('/api/fares/booking-links', { id });
+export interface FareParams { origin: string; destination: string; date: string; ret?: string; adults: number; children?: number; infantsInSeat?: number; infantsOnLap?: number; cabin: string }
+
+// Identical concurrent searches (e.g. StrictMode double-mount, double clicks) share one request.
+const inflight = new Map<string, Promise<FareSearchResponse>>();
+export function searchFares(p: FareParams): Promise<FareSearchResponse> {
+  const params = { origin: p.origin, destination: p.destination, date: p.date, return: p.ret, adults: p.adults, children: p.children, infantsInSeat: p.infantsInSeat, infantsOnLap: p.infantsOnLap, cabin: p.cabin };
+  const key = JSON.stringify(params);
+  const existing = inflight.get(key); if (existing) return existing;
+  const req = get<FareSearchResponse>(p.ret ? '/api/fares/round-trip' : '/api/fares/one-way', params).finally(() => inflight.delete(key));
+  inflight.set(key, req);
+  return req;
+}
+/** Re-confirms an offer with the provider and returns booking options (Ignav booking-links). */
+export const getBookingLinks = (id: string) => get<BookingLinksResponse>('/api/fares/price-details', { id });
