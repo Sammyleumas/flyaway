@@ -1,4 +1,5 @@
 import type { FareLeg, FareOffer, FarePrice } from '../../../shared/fares.ts';
+import type { AlertCriteria } from '../../../shared/alerts.ts';
 import { legMinutes } from '../../../shared/fares.ts';
 
 export function money(p: FarePrice | null): string | null {
@@ -73,5 +74,22 @@ export function applyFilters(offers: FareOffer[], f: Filters): FareOffer[] {
 // Selected offer is handed to the details page via sessionStorage (no database). It's a snapshot; the
 // details page re-confirms it with the provider before showing booking options.
 const KEY = (id: string) => `flyaway.fare.${id}`;
-export function stashOffer(o: FareOffer, fetchedAt: string) { try { sessionStorage.setItem(KEY(o.id), JSON.stringify({ o, fetchedAt })); } catch { /* ignore */ } }
-export function readOffer(id: string): { o: FareOffer; fetchedAt: string } | null { try { const v = sessionStorage.getItem(KEY(id)); return v ? JSON.parse(v) : null; } catch { return null; } }
+export function stashOffer(o: FareOffer, fetchedAt: string, criteria?: AlertCriteria) { try { sessionStorage.setItem(KEY(o.id), JSON.stringify({ o, fetchedAt, criteria })); } catch { /* ignore */ } }
+export function readOffer(id: string): { o: FareOffer; fetchedAt: string; criteria?: AlertCriteria } | null { try { const v = sessionStorage.getItem(KEY(id)); return v ? JSON.parse(v) : null; } catch { return null; } }
+
+import type { FareParams } from '../../lib/faresApi';
+/** Search criteria for a fare (used by saved flights and alerts). Currency is the offer's provider currency. */
+export function criteriaFrom(p: FareParams, currency: string | null | undefined): AlertCriteria {
+  return { origin: p.origin, destination: p.destination, departureDate: p.date, ...(p.ret ? { returnDate: p.ret } : {}), adults: p.adults, children: p.children ?? 0,
+    infantsInSeat: p.infantsInSeat ?? 0, infantsOnLap: p.infantsOnLap ?? 0, cabinClass: p.cabin as AlertCriteria['cabinClass'], ...(p.maxStops !== undefined ? { maxStops: p.maxStops } : {}), currency: currency ?? 'USD' };
+}
+export function alertHref(c: AlertCriteria, observed?: FarePrice | null, offerId?: string) {
+  const q = new URLSearchParams({ new: '1', from: c.origin, to: c.destination, date: c.departureDate, pax: String(c.adults), cabin: c.cabinClass });
+  if (c.returnDate) q.set('ret', c.returnDate);
+  if (c.children) q.set('children', String(c.children));
+  if (c.infantsInSeat) q.set('infSeat', String(c.infantsInSeat));
+  if (c.infantsOnLap) q.set('infLap', String(c.infantsOnLap));
+  if (observed?.currency) { q.set('observed', String(observed.amount)); q.set('currency', observed.currency); }
+  if (offerId) q.set('offer', offerId);
+  return `/me/alerts?${q}`;
+}

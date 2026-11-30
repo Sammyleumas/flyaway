@@ -5,6 +5,9 @@ import { SearchForm, type SearchValues } from '../components/SearchForm';
 import { FlightCard } from '../components/FlightCard';
 import { FlightSkeleton, Panel } from '../components/States';
 import { FareResults } from '../components/FareResults';
+import { saveSearch } from '../lib/userData';
+import { alertHref } from '../components/fares/fareUtils';
+import { Link } from 'react-router-dom';
 import { FlyawayApiError, searchFlights } from '../lib/api';
 import type { ApiError } from '../../shared/flight.ts';
 import { findAirport } from '../data/airports';
@@ -150,6 +153,7 @@ function Leg({ title, from, to, date, enabled }: { title: string; from: string; 
 export default function FlightResults() {
   const [p, setP] = useSearchParams();
   const tab = p.get('view') === 'schedules' ? 'schedules' : 'prices';
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const setTab = (t: 'prices' | 'schedules') => setP((q) => { const n = new URLSearchParams(q); n.set('view', t); return n; }, { replace: true });
   const v: SearchValues = {
     from: (p.get('from') ?? '').toUpperCase(), to: (p.get('to') ?? '').toUpperCase(), date: p.get('date') ?? '',
@@ -170,6 +174,10 @@ export default function FlightResults() {
                 Search Results
               </h1>
               <p className="text-sm text-haze-400">Showing flights from {findAirport(v.from)?.city ?? v.from} to {findAirport(v.to)?.city ?? v.to}</p>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                <button className="rounded-full px-3 py-1 font-semibold text-haze-300 ring-1 ring-white/[0.15] hover:text-aero-600" onClick={() => setSavedMsg(({ saved: 'Search saved', duplicate: 'Already saved', failed: 'Saved for this session only' } as const)[saveSearch({ trip: v.trip, from: v.from, to: v.to, date: v.date, ret: v.trip === 'return' ? v.ret : undefined, adults: v.pax, children: v.children, infSeat: v.infSeat, infLap: v.infLap, cabin: v.cabin })])}>{savedMsg ?? '☆ Save search'}</button>
+                <Link to={alertHref({ origin: v.from, destination: v.to, departureDate: v.date, ...(v.trip === 'return' && v.ret ? { returnDate: v.ret } : {}), adults: v.pax, children: v.children, infantsInSeat: v.infSeat, infantsOnLap: v.infLap, cabinClass: v.cabin as 'economy', currency: '' })} className="rounded-full px-3 py-1 font-semibold text-haze-300 ring-1 ring-white/[0.15] hover:text-aero-600">🔔 Price alert for this route</Link>
+              </div>
             </div>
             <div role="tablist" className="flex rounded-full border border-white/[0.12] bg-night-900 p-1 text-xs font-semibold">
               {(['prices', 'schedules'] as const).map((t) => (

@@ -117,3 +117,17 @@ FLYAWAY names fares routes `/api/fares/*` because `/api/flights/*` already serve
   - Sorts: Recommended (60% price, 30% duration, 10% stops, within the returned set), Cheapest, Fastest, Earliest and Latest departure.
   - Filters: stops, max price, airlines, departure and arrival time, and cabin. Each filter appears only when the returned data supports it.
 - **Preferences:** the last airports, cabin and passenger mix are remembered in localStorage. No credentials or personal data are stored.
+
+## Phase 7 — guest accounts, saved flights, alerts & notifications
+No identity provider is configured, so FLYAWAY runs in **guest mode**. The sign-up, login and forgot-password screens exist but are disabled until a provider such as Clerk or Auth0 is connected. No fake auth, and no passwords in the browser.
+
+- **Storage** (`src/lib/userData.ts`, browser localStorage, schema v2): saved fares, saved searches, price alerts, notifications, reminders and preferences. Every record is validated on read. Duplicates are refused, and corrupt or old-version data is ignored. If storage is unavailable, data is kept in memory for the tab and a banner says so. Settings has export and clear-all controls.
+- **Price alerts** (`shared/alerts.ts`): a fare is compared only when it has the same route, dates, passengers, cabin, stop limit and currency. Fares are never converted. Notification dedupe keys prevent repeats, and a further fall re-notifies.
+- **In-app monitor** (`src/lib/monitor.ts`, `hooks/useBackgroundMonitor.ts`):
+  - Runs **only while FLYAWAY is open and visible**.
+  - Checks each alert at most once per the user's interval (30 min–12 h), five per run, and stops on rate limits or auth errors.
+  - Requests are tagged `X-Flyaway-Source: alert-check`.
+  - Reminders are computed from airport-local time and the airport's IANA zone. One that comes due while the app is closed is marked "missed".
+- **Notifications:** in-app centre with an unread badge, mark read, mark all read and delete. Browser notifications ask for permission only when you enable the toggle, and denial is handled. Email isn't available because no account or email provider is configured.
+- **Scheduled monitoring** (`server/monitor/*`, `GET /api/cron/price-alerts`): the service is implemented and tested against an `AlertStore` interface, protected by `CRON_SECRET`. **No store ships with FLYAWAY**, so the endpoint returns `501 not_configured`. To enable cross-device or background alerts, add one small key-value store (e.g. Upstash Redis via the Vercel Marketplace) plus accounts, implement `AlertStore`, and add a `crons` entry to `vercel.json`.
+- **Currency:** fares are always shown in Ignav's currency. The preferred currency is the default for new alerts only, because no verified exchange-rate provider is configured.

@@ -7,7 +7,8 @@ import { AirlineBadge } from '../components/FlightCard';
 import { Panel } from '../components/States';
 import { BookingOptions, PriceStatusBadge } from '../components/fares/BookingOptions';
 import { FareJourney } from '../components/fares/FareJourney';
-import { money, readOffer } from '../components/fares/fareUtils';
+import { alertHref, money, readOffer } from '../components/fares/fareUtils';
+import { isFareSaved, saveFare } from '../lib/userData';
 import { findAirline } from '../data/airlines';
 import { FlyawayApiError } from '../lib/api';
 import { getBookingLinks } from '../lib/faresApi';
@@ -21,6 +22,7 @@ export default function FareDetails() {
   const snap = ID_RE.test(id) ? readOffer(id) : null;
   const [check, setCheck] = useState<{ data?: BookingLinksResponse; error?: ApiError; loading: boolean }>({ loading: true });
   const [attempt, setAttempt] = useState(0);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!ID_RE.test(id)) return;
@@ -63,6 +65,12 @@ export default function FareDetails() {
           <p className="text-[11px] text-haze-500">total · {o.price?.currency ?? 'currency not supplied'}</p>
           <PriceStatusBadge status={o.price?.status} />
         </div>
+        {snap?.criteria && !expired && (
+          <div className="flex w-full flex-wrap gap-2 border-t border-white/[0.08] pt-4 text-xs">
+            <button className="btn-ghost !px-3 !py-1.5" disabled={isFareSaved(o) || !!savedMsg} onClick={() => { const r = saveFare(o, { ...snap.criteria!, currency: o.price?.currency ?? snap.criteria!.currency }, check.data?.fetchedAt ?? snap.fetchedAt, check.data?.links[0]?.provider ?? null); setSavedMsg(r === 'duplicate' ? 'Already saved' : r === 'saved' ? 'Saved to My Flights' : 'Saved for this session only'); }}>{savedMsg ?? (isFareSaved(o) ? '★ Saved' : '☆ Save flight')}</button>
+            <Link to={alertHref({ ...snap.criteria, currency: o.price?.currency ?? snap.criteria.currency }, o.price, o.id)} className="btn-ghost !px-3 !py-1.5">🔔 Create price alert</Link>
+          </div>
+        )}
       </header>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]">

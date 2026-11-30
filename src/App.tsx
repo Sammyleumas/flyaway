@@ -8,11 +8,19 @@ import FlightDetails from './pages/FlightDetails';
 import Tracker from './pages/Tracker';
 import { AirportDetail, AirportList } from './pages/Airports';
 import Airlines from './pages/Airlines';
-import MyTrips from './pages/MyTrips';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 // Map bundle (MapLibre) is loaded only on the tracking page.
 const LiveTracking = lazy(() => import('./pages/LiveTracking'));
 const FareDetails = lazy(() => import('./pages/FareDetails'));
+const MeLayout = lazy(() => import('./components/me/MeLayout'));
+const MeOverview = lazy(() => import('./pages/me/Overview'));
+const MyFlights = lazy(() => import('./pages/me/MyFlights'));
+const SavedSearches = lazy(() => import('./pages/me/SavedSearches'));
+const PriceAlerts = lazy(() => import('./pages/me/PriceAlerts'));
+const Notifications = lazy(() => import('./pages/me/Notifications'));
+const MeSettings = lazy(() => import('./pages/me/Settings'));
+const Account = lazy(() => import('./pages/me/Account'));
+const wait = (el: ReactNode) => <Suspense fallback={<div className="p-10 text-sm text-haze-400">Loading…</div>}>{el}</Suspense>;
 
 export default function App() {
   return (
@@ -29,9 +37,18 @@ export default function App() {
             <Route path="airports" element={<AirportList />} />
             <Route path="airports/:iata" element={<AirportDetail />} />
             <Route path="airlines" element={<Airlines />} />
-            <Route path="saved" element={<MyTrips />} />
-            {/* Accounts / admin need an identity provider + storage; old links land on My trips, which explains this. */}
-            {['dashboard', 'login', 'register', 'admin'].map((p) => <Route key={p} path={p} element={<Navigate to="/saved" replace />} />)}
+            <Route path="me" element={wait(<MeLayout />)}>
+              <Route index element={wait(<MeOverview />)} />
+              <Route path="flights" element={wait(<MyFlights />)} />
+              <Route path="searches" element={wait(<SavedSearches />)} />
+              <Route path="alerts" element={wait(<PriceAlerts />)} />
+              <Route path="notifications" element={wait(<Notifications />)} />
+              <Route path="settings" element={wait(<MeSettings />)} />
+              <Route path="account" element={wait(<Account />)} />
+            </Route>
+            <Route path="saved" element={<Navigate to="/me/flights" replace />} />
+            <Route path="dashboard" element={<Navigate to="/me" replace />} />
+            {['login', 'register'].map((p) => <Route key={p} path={p} element={<Navigate to="/me/account" replace />} />)}
             <Route path="*" element={<div className="px-4 py-20"><Panel icon="empty" title="Page not found" action={<Link className="btn-primary" to="/">Back to FLYAWAY</Link>} /></div>} />
           </Route>
         </Routes>

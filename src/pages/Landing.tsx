@@ -98,7 +98,7 @@ export default function Landing() {
           {[
             ['Track a flight', 'Enter a flight number to follow departure and arrival times through the day.', '/track', 'Open tracker'],
             ['Explore airports', 'Codes, time zones and departures for major airports across six continents.', '/airports', 'Browse airports'],
-            ['Save your trips', 'Keep flights and searches on this device — no account needed.', '/saved', 'My trips'],
+            ['Save & get alerts', 'Save fares and routes, and set target-price alerts — no account needed.', '/me', 'My FLYAWAY'],
           ].map(([t, b, to, cta]) => (
             <div key={t}>
               <h3 className="text-lg font-bold text-white">{t}</h3>

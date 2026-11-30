@@ -10,7 +10,8 @@ import { duration } from '../lib/format';
 import { AirlineBadge } from './FlightCard';
 import { FlightSkeleton, Panel } from './States';
 import { BookingOptions, PriceStatusBadge } from './fares/BookingOptions';
-import { applyFilters, BUCKETS, dayPlus, emptyFilters, money, hm, SORTS, sortOffers, stashOffer, type Filters, type SortKey, type TimeBucket } from './fares/fareUtils';
+import { alertHref, applyFilters, BUCKETS, criteriaFrom, dayPlus, emptyFilters, money, hm, SORTS, sortOffers, stashOffer, type Filters, type SortKey, type TimeBucket } from './fares/fareUtils';
+import { isFareSaved, saveFare } from '../lib/userData';
 
 const errOf = (e: unknown): ApiError => (e instanceof FlyawayApiError ? e.info : { error: "We couldn't connect to the fare service.", code: 'upstream_unavailable' });
 
@@ -46,8 +47,10 @@ function bagsText(o: FareOffer) {
   return parts.length ? `Bags: ${parts.join(' · ')}` : null;
 }
 
-function FareCard({ o, index, fetchedAt }: { o: FareOffer; index: number; fetchedAt: string }) {
+function FareCard({ o, index, fetchedAt, params }: { o: FareOffer; index: number; fetchedAt: string; params: FareParams }) {
   const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(() => isFareSaved(o));
+  const crit = criteriaFrom(params, o.price?.currency);
   const [links, setLinks] = useState<{ data?: BookingLinksResponse; error?: ApiError; loading?: boolean }>({});
   const name = o.carriers.map((c) => findAirline(c)?.name ?? c).join(' + ') || 'Airline not available';
   const flights = [...o.outbound.segments, ...(o.inbound?.segments ?? [])].map((s) => `${s.carrier ?? ''}${s.flightNumber ?? ''}`).filter((x) => x.length > 2);
@@ -77,13 +80,18 @@ function FareCard({ o, index, fetchedAt }: { o: FareOffer; index: number; fetche
             <PriceStatusBadge status={o.price?.status} />
           </div>
           <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
-            <Link to={`/fare/${encodeURIComponent(o.id)}`} onClick={() => stashOffer(o, fetchedAt)} className="btn-ghost !py-2 text-xs">VIEW FLIGHT DETAILS</Link>
+            <Link to={`/fare/${encodeURIComponent(o.id)}`} onClick={() => stashOffer(o, fetchedAt, crit)} className="btn-ghost !py-2 text-xs">VIEW FLIGHT DETAILS</Link>
             <button onClick={toggle} aria-expanded={open} className="btn-primary !py-2 text-xs">{open ? 'Hide booking options' : 'Booking options'}</button>
           </div>
         </div>
       </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+        <button onClick={() => { const r = saveFare(o, crit, fetchedAt, links.data?.links[0]?.provider ?? null); setSaved(r !== 'failed' || isFareSaved(o)); }} disabled={saved} aria-pressed={saved}
+          className={`rounded-full px-2.5 py-1 font-semibold ring-1 ${saved ? 'bg-aero-500/10 text-aero-600 ring-aero-500/30' : 'text-haze-300 ring-white/[0.15] hover:text-aero-600'}`}>{saved ? '★ Saved' : '☆ Save'}</button>
+        <Link to={alertHref(crit, o.price, o.id)} className="rounded-full px-2.5 py-1 font-semibold text-haze-300 ring-1 ring-white/[0.15] hover:text-aero-600">🔔 Price alert</Link>
+      </div>
       {(bags || o.requiresSelfTransfer) && (
-        <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+        <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
           {bags && <span className="rounded-full bg-night-800 px-2.5 py-1 text-haze-300">{bags}</span>}
           {o.requiresSelfTransfer && <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-800" title="You collect and re-check bags between flights; missed connections may not be protected">Self-transfer</span>}
         </div>
@@ -199,7 +207,7 @@ export function FareResults(p: FareParams) {
           </label>
         </div>
         {list.length === 0 ? <Panel icon="empty" title="No itineraries match these filters" action={<button className="btn-ghost" onClick={() => setF(emptyFilters())}>Clear filters</button>} />
-          : <div className="space-y-3">{list.map((o, i) => <FareCard key={o.id} o={o} index={i} fetchedAt={data.fetchedAt} />)}</div>}
+          : <div className="space-y-3">{list.map((o, i) => <FareCard key={o.id} o={o} index={i} fetchedAt={data.fetchedAt} params={p} />)}</div>}
         <p className="mt-5 text-center text-[11px] text-haze-500">
           Fares from Ignav, quoted at {new Date(data.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} in the currency returned by the provider. Prices change often and are confirmed on the booking site. "Recommended" weighs price (60%), duration (30%) and stops (10%).
         </p>

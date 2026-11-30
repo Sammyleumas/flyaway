@@ -73,3 +73,20 @@ export function minutesBetween(a: ResolvedTime | null, b: ResolvedTime | null): 
   const x = abs(a), y = abs(b);
   return Number.isNaN(x) || Number.isNaN(y) ? null : Math.round((y - x) / 60000);
 }
+
+/** Offset (ms) of an IANA zone from UTC at a given instant. */
+export function zoneOffsetMs(utcMs: number, tz: string): number {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(utcMs));
+  const g = (t: string) => Number(p.find((x) => x.type === t)?.value);
+  return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second')) - Math.floor(utcMs / 1000) * 1000;
+}
+
+/** Convert an airport-local wall time ("YYYY-MM-DDTHH:mm") in an IANA zone to a UTC instant (DST-aware). */
+export function localToUtcMs(local: string, tz: string): number | null {
+  const m = local.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m || !isValidTimeZone(tz)) return null;
+  const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  let t = wall - zoneOffsetMs(wall, tz);
+  t = wall - zoneOffsetMs(t, tz); // second pass settles DST transitions
+  return t;
+}
